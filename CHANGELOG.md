@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **拖拽排序**: 模块/条目头部加 ⠿ 拖拽手柄 (HTML5 DnD, 零依赖), 拖动时落点指示线 (上/下沿 accent 色), drop 走 `reorderArray` 移动语义 (`dndInsertIndex` 换算指示线位置→目标下标); 条目限同模块内拖; ↑↓ 按钮保留作触屏/键盘兜底; 事件 document 级委托, innerHTML 重建不掉绑定.
+- **折叠状态记忆**: 编辑器模块/条目折叠状态以内容签名键 (`sec:type:title` / `it:模块签名:首字段值:同名序号`, utils.js `sectionSig`/`itemSigs`/`toggleSig`) 存 `cv_prefs.collapsed`, 表单重建/排序/刷新后 `restoreCollapseState` 回放; 改名/改首字段后签名失效自然展开, 不误折叠; 视图层偏好不进数据/导出.
+- 自检新增 `test/reorder-array.mjs` (重排+落点边界) 与 `test/collapse-persist.mjs` (签名生成/消歧/开关往返).
+
 ### Changed
 
 - **Schema v2** (契约 [docs/SCHEMA_V2.md](docs/SCHEMA_V2.md), schemaVersion `2026-08-19`): 简历数据结构全量重构 — `period` 文本拆 `startDate`/`endDate` (YYYY-MM 月精度, endDate 省略=至今; certificate 用单点 `date`); `achievements`/`honors`→`highlights`, `skillTags`→`tags`; `profile.experience`→`workYears` (消除与 section type 撞名), `profile.location`→`nativePlace` (名实合一, 标签本是籍贯); `degreeType`/`jobStatus` 存码 (fulltime/parttime/selftaught, available/open/passive/unavailable), 中文展示走单一映射表 `CODE_LABELS`; `expectJobs` 去掉 v1 的单元素数组包装 (wrap1) 变单对象; `courses` 字符串改数组; 删 `profile.timeline` 僵尸字段; **空值省略** — `""`/`[]` 一律不落数据 (渲染层本来就是真值判断). 词汇向 JSON Resume 对齐 (startDate/endDate/highlights/tags), 顶层保持 `profile + sections`.

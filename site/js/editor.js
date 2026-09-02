@@ -7,6 +7,7 @@ function buildEditorForm() {
   (cvData.sections || []).forEach(function (sec, idx) { hh += buildEditorSectionForm(sec, idx); });
   hh += '<div class="editor-add-section"><button type="button" class="editor-add-btn" id="addSectionBtn">+ 添加模块</button><div class="add-section-menu" id="addSectionMenu" hidden>' + Object.keys(SECTION_CONFIG).map(function (t) { return '<button type="button" class="dropdown-item" data-add-type="' + t + '">' + (SECTION_CONFIG[t] ? SECTION_CONFIG[t].label : t) + '</button>'; }).join('') + '</div></div>';
   ec.innerHTML = hh;
+  restoreCollapseState();
   const ab = document.getElementById('addSectionBtn'), am = document.getElementById('addSectionMenu');
   if (ab && am) { ab.addEventListener('click', function (e) { e.stopPropagation(); am.hidden = !am.hidden; }); am.querySelectorAll('[data-add-type]').forEach(function (b) { b.addEventListener('click', function () { collectFormData(); cvData.sections.push(getDefaultSection(b.dataset.addType)); buildEditorForm(); }); }); }
   bindPrefChangeEvents();
@@ -16,12 +17,32 @@ function buildEditorForm() {
 // 用户改过 sec.title 就用用户的 (他们会自定义模块名), 没改回退到 type 默认 label.
 function moduleLabel(sec) { return (sec && sec.title) || (SECTION_CONFIG[sec && sec.type] || {}).label || ''; }
 
+// ponytail: 折叠记忆 — 签名键走 utils.js 纯函数, 这里补 SECTION_CONFIG 上下文 (默认 label / 首字段名).
+function editorSectionSig(sec) { return sectionSig(sec, (SECTION_CONFIG[sec.type] || {}).label); }
+function editorItemSigs(sec) { const cfg = SECTION_CONFIG[sec.type] || {}; return itemSigs(sec, cfg.label, cfg.fields && cfg.fields[0] && cfg.fields[0].n); }
+// 每次 innerHTML 重建后按签名补 is-collapsed; 改名/删除导致匹配不上就自然展开, 不误折叠.
+function restoreCollapseState() {
+  if (!cvPrefs || !cvPrefs.collapsed) return;
+  const secs = cvData.sections || [];
+  document.querySelectorAll('.editor-section.editor-module').forEach(function (el) {
+    const sec = secs[parseInt(el.dataset.sectionIndex, 10)];
+    if (sec && cvPrefs.collapsed.sections.indexOf(editorSectionSig(sec)) >= 0) el.classList.add('is-collapsed');
+  });
+  document.querySelectorAll('.editor-item').forEach(function (el) {
+    const sec = secs[parseInt(el.dataset.sectionIndex, 10)];
+    if (!sec) return;
+    const sig = editorItemSigs(sec)[parseInt(el.dataset.itemIndex, 10)];
+    if (sig && cvPrefs.collapsed.items.indexOf(sig) >= 0) el.classList.add('is-collapsed');
+  });
+}
+
 function buildEditorSectionForm(sec, idx) {
   const cfg = SECTION_CONFIG[sec.type]; if (!cfg) return '';
   let hh = '<div class="editor-section editor-module" data-section-index="' + idx + '">';
   hh += '<div class="editor-module-header"><span class="module-type-label">' + esc(moduleLabel(sec)) + '</span><div class="module-actions">';
   // ponytail: 模块级样式弹窗 — 目前只有 education 有字段显隐开关, 其它模块不加按钮.
   if (sec.type === 'education') hh += '<button type="button" class="module-style-btn" data-style-modal="education" aria-label="教育背景样式配置" title="样式配置">⚙</button>';
+  hh += '<span class="drag-handle" draggable="true" data-drag="section" data-index="' + idx + '" title="拖拽排序">⠿</span>';
   hh += '<button type="button" class="module-action-btn collapse-btn" data-action="toggle-section-collapse" data-index="' + idx + '" title="折叠/展开"></button>';
   hh += '<button type="button" class="module-action-btn" data-action="move-section-up" data-index="' + idx + '" title="上移"' + (idx === 0 ? ' disabled' : '') + '>↑</button>';
   hh += '<button type="button" class="module-action-btn" data-action="move-section-down" data-index="' + idx + '" title="下移"' + (idx === (cvData.sections || []).length - 1 ? ' disabled' : '') + '>↓</button>';
@@ -62,6 +83,7 @@ function buildItemCard(si, ii, fields, item) {
   // ponytail: header 带首字段值 (公司/项目名/学校) — 折叠后 #N 认不出是哪条.
   const fv = fields[0] && item[fields[0].n];
   hh += '<div class="editor-item-header"><span>#' + (ii + 1) + (fv ? ' ' + esc(fv) : '') + '</span><div class="item-header-actions">';
+  hh += '<span class="drag-handle" draggable="true" data-drag="item" data-section-index="' + si + '" data-item-index="' + ii + '" title="拖拽排序">⠿</span>';
   hh += '<button type="button" class="item-action-btn collapse-btn" data-action="toggle-item-collapse" title="折叠/展开"></button>';
   hh += '<button type="button" class="item-action-btn" data-action="move-item-up" data-section-index="' + si + '" data-item-index="' + ii + '" title="上移"' + (ii === 0 ? ' disabled' : '') + '>↑</button>';
   hh += '<button type="button" class="item-action-btn" data-action="move-item-down" data-section-index="' + si + '" data-item-index="' + ii + '" title="下移">↓</button>';
@@ -352,6 +374,49 @@ function copyItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if
 function getDefaultSection(type) { let cfg = SECTION_CONFIG[type]; if (!cfg) cfg = SECTION_CONFIG.experience; if (cfg.defaultSection) return cfg.defaultSection(); return { type: type, title: cfg.label, items: [JSON.parse(JSON.stringify(cfg.defaultItem))] }; }
 function getDefaultItem(type) { const cfg = SECTION_CONFIG[type]; return cfg && cfg.defaultItem ? JSON.parse(JSON.stringify(cfg.defaultItem)) : {}; }
 
+/* ponytail: 拖拽排序 — HTML5 DnD, 只有手柄 .drag-handle draggable, 事件走 document 委托 (innerHTML 重建不掉绑定).
+   触屏不支持 HTML5 DnD, ↑↓ 按钮保留作兜底. 源信息存模块级变量 — dragover 阶段浏览器不让读 dataTransfer 数据.
+   条目只允许同模块内拖 (跨模块 type schema 不同, 明确不做). */
+let dndSrc = null; // {kind:'section'|'item', si, ii}
+function dndCard(el, kind) { return el && el.closest ? el.closest(kind === 'section' ? '.editor-section.editor-module' : '.editor-item') : null; }
+function dndCleanup() { dndSrc = null; document.querySelectorAll('.drag-over-top, .drag-over-bottom, .dragging').forEach(function (el) { el.classList.remove('drag-over-top', 'drag-over-bottom', 'dragging'); }); }
+function onDragStart(ev) {
+  const h = ev.target && ev.target.closest ? ev.target.closest('.drag-handle') : null; if (!h || !ev.dataTransfer) return;
+  if (h.dataset.drag === 'section') dndSrc = { kind: 'section', si: parseInt(h.dataset.index, 10) };
+  else dndSrc = { kind: 'item', si: parseInt(h.dataset.sectionIndex, 10), ii: parseInt(h.dataset.itemIndex, 10) };
+  const card = dndCard(h, dndSrc.kind); if (card) card.classList.add('dragging');
+  ev.dataTransfer.effectAllowed = 'move';
+  ev.dataTransfer.setData('text/plain', ''); // ponytail: Firefox 不 setData 不起拖.
+}
+function onDragOver(ev) {
+  if (!dndSrc) return;
+  const card = dndCard(ev.target, dndSrc.kind); if (!card) return;
+  // 条目拖同模块内: 目标条目必须同 section; 模块拖不落在条目上 (closest 命中的是模块壳).
+  const si = parseInt(card.dataset.sectionIndex, 10);
+  if (dndSrc.kind === 'item' && si !== dndSrc.si) return;
+  const r = card.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
+  document.querySelectorAll('.drag-over-top, .drag-over-bottom').forEach(function (el) { el.classList.remove('drag-over-top', 'drag-over-bottom'); });
+  card.classList.add(after ? 'drag-over-bottom' : 'drag-over-top');
+  ev.dataTransfer.dropEffect = 'move';
+  ev.preventDefault(); // ponytail: 不 preventDefault 浏览器禁止 drop.
+}
+function onDrop(ev) {
+  if (!dndSrc) return;
+  const card = dndCard(ev.target, dndSrc.kind); if (!card) { dndCleanup(); return; }
+  const si = parseInt(card.dataset.sectionIndex, 10);
+  if (dndSrc.kind === 'item' && si !== dndSrc.si) { dndCleanup(); return; }
+  ev.preventDefault();
+  const r = card.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
+  collectFormData();
+  if (dndSrc.kind === 'section') {
+    const to = dndInsertIndex(dndSrc.si, si, after, cvData.sections.length);
+    reorderArray(cvData.sections, dndSrc.si, to);
+  } else {
+    const items = cvData.sections[dndSrc.si].items, ii = parseInt(card.dataset.itemIndex, 10);
+    reorderArray(items, dndSrc.ii, dndInsertIndex(dndSrc.ii, ii, after, items.length));
+  }
+  dndCleanup(); saveCvData(); buildEditorForm();
+}
 function bindEditorEvents() {
   document.getElementById('closeEditor') && document.getElementById('closeEditor').addEventListener('click', closeEditor);
   document.getElementById('menuBtn') && document.getElementById('menuBtn').addEventListener('click', toggleEditor);
@@ -363,10 +428,14 @@ function bindEditorEvents() {
     editorPanelForSync.addEventListener('focusin', function (ev) { if (ev.target.matches && ev.target.matches('input, textarea, select')) scrollPreviewToSection(ev.target); });
     editorPanelForSync.addEventListener('input', liveSyncPreview);
   }
+  document.addEventListener('dragstart', onDragStart);
+  document.addEventListener('dragover', onDragOver);
+  document.addEventListener('drop', onDrop);
+  document.addEventListener('dragend', dndCleanup);
   document.addEventListener('click', function (ev) {
-    const cb = ev.target.closest('[data-action="toggle-section-collapse"]'); if (cb) { const i = parseInt(cb.dataset.index, 10); const sec = document.querySelector('.editor-section.editor-module[data-section-index="' + i + '"]'); if (sec) sec.classList.toggle('is-collapsed'); return; }
-    // ponytail: 条目级折叠 — 抄模块折叠同模式, class toggle + CSS 隐藏 content.
-    const ib = ev.target.closest('[data-action="toggle-item-collapse"]'); if (ib) { const it = ib.closest('.editor-item'); if (it) it.classList.toggle('is-collapsed'); return; }
+    const cb = ev.target.closest('[data-action="toggle-section-collapse"]'); if (cb) { const i = parseInt(cb.dataset.index, 10); const sec = document.querySelector('.editor-section.editor-module[data-section-index="' + i + '"]'); if (sec) { sec.classList.toggle('is-collapsed'); const d = (cvData.sections || [])[i]; if (d) { toggleSig(cvPrefs.collapsed.sections, editorSectionSig(d)); savePrefs(); } } return; }
+    // ponytail: 条目级折叠 — 抄模块折叠同模式, class toggle + CSS 隐藏 content; 同步写签名键进 cv_prefs 记忆.
+    const ib = ev.target.closest('[data-action="toggle-item-collapse"]'); if (ib) { const it = ib.closest('.editor-item'); if (it) { it.classList.toggle('is-collapsed'); const sd = (cvData.sections || [])[parseInt(it.dataset.sectionIndex, 10)]; if (sd) { const sig = editorItemSigs(sd)[parseInt(it.dataset.itemIndex, 10)]; if (sig) { toggleSig(cvPrefs.collapsed.items, sig); savePrefs(); } } } return; }
     const ab = ev.target.closest('[data-action]'); if (ab) { const a = ab.dataset.action;
       // ponytail: import-json / import-md 都触发同一个隐藏的 file input, 走 importData 根据扩展名分支解析.
       if (a === 'import-json' || a === 'import-md') { document.getElementById('fileImportInput').click(); return; }

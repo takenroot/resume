@@ -1457,6 +1457,43 @@ button.identity-pill:hover {
   cursor: default;
 }
 
+/* 拖拽排序: 手柄 ⠿ + 拖动中半透明 + 落点指示线 (accent 色 3px, 上/下沿) */
+.drag-handle {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  transition: background 120ms, color 120ms;
+}
+.drag-handle:hover {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+.editor-section.editor-module.dragging,
+.editor-item.dragging {
+  opacity: 0.45;
+}
+.editor-section.editor-module.drag-over-top,
+.editor-item.drag-over-top {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+.editor-section.editor-module.drag-over-bottom,
+.editor-item.drag-over-bottom {
+  box-shadow: 0 3px 0 var(--accent);
+}
+
 /* 折叠/展开: 折叠后模块正文 display: none, 按钮里的 ▾ 旋转 90° 变成 ▸ */
 .module-action-btn.collapse-btn::after,
 .item-action-btn.collapse-btn::after {
