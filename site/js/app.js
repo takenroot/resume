@@ -59,12 +59,12 @@ window.addEventListener('error', function (ev) { logError('window', ev.error || 
 window.addEventListener('unhandledrejection', function (ev) { logError('promise', ev.reason); });
 
 /* ---- 自动快照 ---- */
-// ponytail: 每 5 分钟备份到 cv_backup (跟导入前备份同槽位), 数据没变就跳过.
+// ponytail: 每 5 分钟备份进 cv_backups 滚动数组 (跟导入前备份同数组, 上限 5), 只跟最新一份判重, 没变就跳过.
 function startAutoSnapshot() {
   setInterval(function () {
     if (!cvData) return;
-    const b = loadBackup();
-    if (b && JSON.stringify(b.data) === JSON.stringify(cvData)) return;
+    const list = loadBackups();
+    if (list[0] && JSON.stringify(list[0].data) === JSON.stringify(cvData)) return;
     backupCvData('auto');
   }, 5 * 60 * 1000);
 }
@@ -72,4 +72,5 @@ function startAutoSnapshot() {
 function init() { loadPrefs(); applyPrefs(); const rd = document.getElementById('resumeDocument'); if (rd) { handleViewportChange(); window.addEventListener('resize', debounce(handleViewportChange, 100)); window.addEventListener('load', handleViewportChange); } const tb = document.querySelector('.floating-toolbar'); if (tb) updateScale(DEFAULT_SCALE); bindCopyActions(); bindToolbarActions(); bindEditorEvents(); if (new URLSearchParams(location.search).get('edit') === '1') openEditor(); }
 
 /* ---- 启动 ---- */
-loadCvData().then(function () { loadPrefs(); renderCv(); init(); startAutoSnapshot(); toastSchemaWarnings(cvData); });
+// ponytail: 加载后先对齐 SCHEMA_VERSION 与 fields.json (fetch 失败静默降级, 永不阻塞启动链).
+loadCvData().then(function () { return alignSchemaVersion(); }).then(function () { loadPrefs(); renderCv(); init(); startAutoSnapshot(); toastSchemaWarnings(cvData); });

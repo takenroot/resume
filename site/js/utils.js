@@ -14,12 +14,50 @@ function isYes(v) { return v === true; }
 // ponytail: 日期区间 (schema v2) — 数据存 startDate/endDate「YYYY-MM」(end 省略=至今), 显示仍「2022.01 - 至今」.
 // parseDateRange 兼容 v1 period 文本 (./- 分隔, 1 位月份), 迁移和 markdown 导入共用; 解析失败返回 null (调用方保原文).
 const DATERANGE_RE = /^\s*(\d{4})[.\-/](\d{1,2})\s*-\s*(?:(\d{4})[.\-/](\d{1,2})|至今)\s*$/, DATE_SINGLE_RE = /^\s*(\d{4})[.\-/](\d{1,2})\s*$/, DATE_ISO_RE = /^\d{4}-\d{2}$/;
+// ponytail: 模糊日期容错 — 手写/老简历常见变体: 仅年份区间 (2020-2024 / 2020至今), 连接词 至/到/~/—/–, 中文年月 (2020年9月),
+// end 写 现在/目前/present. 仅年份补默认月 (起=01 止=12) 是近似不是精确, 用户可在编辑器里改.
+// 月份须 1-12 否则整条判失败 — 防 "2020-2024" 这类年份区间被贪心吃成非法月份后静默通过 (回退保原文 + warning).
+const DATERANGE_LOOSE_RE = /^\s*(\d{4})(?:\s*年\s*(\d{1,2})\s*月?|[.\-/](\d{1,2}))?\s*(?:[-–—~～]+|至|到)\s*(?:(\d{4})(?:\s*年\s*(\d{1,2})\s*月?|[.\-/](\d{1,2}))?|(至今|现在|目前|今|present|now))\s*$/i;
+const DATE_SINGLE_LOOSE_RE = /^\s*(\d{4})\s*年\s*(\d{1,2})\s*月?\s*$/;
 function _ym(y, m) { return y + '-' + ('0' + m).slice(-2); }
-function parseDateRange(s) { const m = typeof s === 'string' && s.match(DATERANGE_RE); if (!m) return null; return { startDate: _ym(m[1], m[2]), endDate: m[3] ? _ym(m[3], m[4]) : null }; }
-function parseDateSingle(s) { const m = typeof s === 'string' && s.match(DATE_SINGLE_RE); return m ? _ym(m[1], m[2]) : null; }
+function _ymOk(y, m) { const n = parseInt(m, 10); return n >= 1 && n <= 12 ? _ym(y, m) : null; }
+function parseDateRange(s) {
+  if (typeof s !== 'string') return null;
+  const m = s.match(DATERANGE_RE);
+  if (m) return { startDate: _ym(m[1], m[2]), endDate: m[3] ? _ym(m[3], m[4]) : null };
+  const l = s.match(DATERANGE_LOOSE_RE);
+  if (!l) return null;
+  const sm = l[2] || l[3], start = sm ? _ymOk(l[1], sm) : l[1] + '-01';
+  if (!start) return null;
+  if (l[7]) return { startDate: start, endDate: null }; // 至今类: endDate 省略 = 至今 (schema v2).
+  const em = l[5] || l[6], end = em ? _ymOk(l[4], em) : l[4] + '-12';
+  if (!end) return null;
+  return { startDate: start, endDate: end };
+}
+function parseDateSingle(s) {
+  if (typeof s !== 'string') return null;
+  const m = s.match(DATE_SINGLE_RE);
+  if (m) return _ym(m[1], m[2]);
+  const l = s.match(DATE_SINGLE_LOOSE_RE); // ponytail: 中文年月 (2020年6月) 也收; 裸年份太模糊, 仍保原文.
+  return l ? _ymOk(l[1], l[2]) : null;
+}
 // ponytail: 非 ISO 值 (迁移解析失败的原文) 原样透出显示, 不吞数据.
-function fmtDate(d) { return typeof d === 'string' && DATE_ISO_RE.test(d) ? d.replace('-', '.') : (d || ''); }
-function fmtDateRange(start, end) { if (!start && !end) return ''; return fmtDate(start) + ' - ' + (end ? fmtDate(end) : '至今'); }
+// 语言第三参可选, 默认内容语言 (i18n.js contentLang); i18n 未加载的测试环境兜底 zh (typeof 守卫).
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function _dateLang(lang) { return lang || (typeof contentLang === 'function' ? contentLang() : 'zh'); }
+function fmtDate(d, lang) {
+  lang = _dateLang(lang);
+  if (typeof d !== 'string' || !DATE_ISO_RE.test(d)) return d || '';
+  if (lang === 'en') { const p = d.split('-'); return MONTHS_EN[+p[1] - 1] + ' ' + p[0]; }
+  return d.replace('-', '.');
+}
+// zh「2022.01 - 至今」/ en「Jan 2022 – Present」 (en dash \u2013). 现有调用点零改动, 测试可显式传 lang.
+function fmtDateRange(start, end, lang) {
+  lang = _dateLang(lang);
+  if (!start && !end) return '';
+  const present = lang === 'en' ? 'Present' : (typeof ct === 'function' ? ct('date.present') : '至今');
+  return fmtDate(start, lang) + (lang === 'en' ? ' \u2013 ' : ' - ') + (end ? fmtDate(end, lang) : present);
+}
 // ponytail: 拖拽重排纯函数 — 移动语义 (splice 出再插入); from==to/越界原样返回不动数组.
 // ↑↓ 按钮保留 swap 语义在 editor.js moveSection/moveItem, 不走这里.
 function reorderArray(arr, from, to) {
@@ -47,5 +85,6 @@ function itemSigs(sec, defaultLabel, firstField) {
 }
 function toggleSig(list, sig) { const i = list.indexOf(sig); if (i >= 0) list.splice(i, 1); else list.push(sig); return list; }
 function debounce(fn, ms) { let timer; return function () { const ctx = this, args = arguments; clearTimeout(timer); timer = setTimeout(function () { fn.apply(ctx, args); }, ms); }; }
-function computeAge(birthDate) { if (!birthDate) return ''; const d = new Date(birthDate); if (isNaN(d.getTime())) return ''; const today = new Date(); let age = today.getFullYear() - d.getFullYear(); const m = today.getMonth() - d.getMonth(); if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age--; return age + '岁'; }
+// ponytail: 年龄后缀走内容语言 — zh「28岁」/ en「28」 (date.ageSuffix en 为空串).
+function computeAge(birthDate, lang) { if (!birthDate) return ''; const d = new Date(birthDate); if (isNaN(d.getTime())) return ''; const today = new Date(); let age = today.getFullYear() - d.getFullYear(); const m = today.getMonth() - d.getMonth(); if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age--; lang = _dateLang(lang); const suffix = lang === 'en' ? '' : (typeof ct === 'function' ? ct('date.ageSuffix') : '岁'); return age + suffix; }
 function showToast(m, t, d) { t = t || 'info'; d = d || 2400; const c = document.getElementById('toastContainer'); if (!c) { alert(m); return; } const o = cE('div', 'toast toast--' + t); o.textContent = m; c.appendChild(o); const r = function () { if (o && o.parentNode) { o.classList.add('toast--out'); setTimeout(function () { if (o && o.parentNode) o.remove(); }, 220); } }; setTimeout(r, d); }

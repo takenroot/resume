@@ -1,0 +1,173 @@
+// 版本存储自检 — 多版本槽位/老数据迁移 (幂等三态+失败回退)/读写隔离/getActive 回退/en 变体 (契约 docs/design-versions-storage.md).
+// node test/versions-store.mjs 直接跑. localStorage/fetch/DOM 全用内存 stub, readFileSync + new Function 加载模式同 migrate-v2.
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'js');
+const src = ['utils.js', 'config.js', 'data.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
+const api = new Function(src + '; return { generateVersionId: generateVersionId, migrateLegacyToVersions: migrateLegacyToVersions, loadVersionIndex: loadVersionIndex, saveVersionIndex: saveVersionIndex, getActive: getActive, createVersion: createVersion, renameVersion: renameVersion, deleteVersion: deleteVersion, duplicateVersion: duplicateVersion, ensureEnVariant: ensureEnVariant, removeEnVariant: removeEnVariant, loadEnMeta: loadEnMeta, computeSourceHash: computeSourceHash, loadCvData: loadCvData, saveCvData: saveCvData, dataKeyOf: dataKeyOf, enMetaKeyOf: enMetaKeyOf, avatarKey: avatarKey, saveAvatar: saveAvatar, loadAvatar: loadAvatar, clearAvatar: clearAvatar, setCvData: function (d) { cvData = d; }, getCvData: function () { return cvData; } };')();
+
+function assert(cond, msg) { if (!cond) { console.error('FAIL: ' + msg); process.exit(1); } }
+const tick = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+
+// ---- 全局 stub ----
+function freshStorage(failOn) {
+  const m = new Map();
+  const st = {
+    getItem: function (k) { return m.has(k) ? m.get(k) : null; },
+    setItem: function (k, v) { if (failOn && failOn(k)) throw new Error('quota'); m.set(k, String(v)); },
+    removeItem: function (k) { m.delete(k); },
+    _map: m
+  };
+  globalThis.localStorage = st;
+  return st;
+}
+const SEED = { schemaVersion: '2026-08-19', profile: { name: '种子' }, sections: [] };
+globalThis.fetch = function () { return Promise.resolve({ json: function () { return Promise.resolve(JSON.parse(JSON.stringify(SEED))); } }); };
+globalThis.showToast = function () {};
+globalThis.logError = function () {};
+globalThis.confirm = function () { return true; };
+globalThis.alert = function () {};
+globalThis.renderCv = function () {};
+globalThis.syncResumeLayout = function () {};
+globalThis.updateStageSize = function () {};
+globalThis.buildEditorForm = function () {};
+globalThis.window = { scrollTo: function () {} };
+globalThis.document = {
+  querySelectorAll: function () { return []; },
+  querySelector: function () { return null; },
+  getElementById: function (id) { return id === 'editorPanel' ? { hidden: true } : null; }
+};
+
+// ---- 1. generateVersionId: 格式 + 唯一 ----
+freshStorage();
+const ids = {};
+for (let i = 0; i < 200; i++) { const id = api.generateVersionId(); assert(/^v_/.test(id), 'id 前缀 v_'); assert(!ids[id], 'id 唯一'); ids[id] = 1; }
+
+// ---- 2. 迁移三态 (c): 全新用户 → 空索引 ----
+freshStorage();
+api.migrateLegacyToVersions();
+assert(JSON.stringify(api.loadVersionIndex()) === '[]', '全新用户 → 空索引');
+
+// ---- 3. loadCvData 播种: 空索引 → fetch data.json 建首版本 ----
+await api.loadCvData();
+await tick();
+let idx = api.loadVersionIndex();
+assert(idx.length === 1 && idx[0].name === '默认简历' && idx[0].langs[0] === 'zh', '播种建首版本');
+assert(JSON.stringify(api.getActive()) === JSON.stringify({ id: idx[0].id, lang: 'zh' }), 'active 指向首版本');
+assert(JSON.parse(localStorage.getItem(api.dataKeyOf(idx[0].id, 'zh'))).profile.name === '种子', '种子写进版本槽位');
+assert(api.getCvData().profile.name === '种子', 'cvData 已加载种子');
+
+// ---- 4. 迁移三态 (b): cv_data 老数据 + 老头像 + 老备份 → 默认版本, 老键全删 ----
+freshStorage();
+const legacy = JSON.stringify({ schemaVersion: '2026-08-19', profile: { name: '张三' }, sections: [] });
+localStorage.setItem('cv_data', legacy);
+localStorage.setItem('__cv_avatar_张三', 'data:image/png;base64,AAA');
+localStorage.setItem('cv_backup', JSON.stringify({ ts: '2026-01-01T00:00:00.000Z', reason: 'auto', data: { profile: { name: '旧备份' }, sections: [] } }));
+api.migrateLegacyToVersions();
+idx = api.loadVersionIndex();
+assert(idx.length === 1 && idx[0].id === 'v_default' && idx[0].name === '默认简历', '老数据迁移成 v_default');
+assert(localStorage.getItem('cv_data') === null, '迁移后老 cv_data 删除');
+assert(localStorage.getItem(api.dataKeyOf('v_default', 'zh')) === legacy, '老数据原文搬进版本槽位');
+assert(JSON.stringify(api.getActive()) === JSON.stringify({ id: 'v_default', lang: 'zh' }), 'active 指向 v_default');
+assert(localStorage.getItem('__cv_avatar_v_default') === 'data:image/png;base64,AAA', '老头像按姓名找到并搬到版本键');
+assert(localStorage.getItem('__cv_avatar_张三') === null, '老头像键删除');
+assert(localStorage.getItem('cv_backup') === null, '老备份键删除');
+
+// ---- 5. 幂等 (a): 再跑一次不变; 半迁移收尾 (cv_versions 在 + cv_data 又出现 → 只删老键) ----
+const beforeIdx = JSON.stringify(api.loadVersionIndex());
+api.migrateLegacyToVersions();
+assert(JSON.stringify(api.loadVersionIndex()) === beforeIdx, '二次迁移幂等 (索引不变)');
+localStorage.setItem('cv_data', legacy); // 模拟半迁移残留
+api.migrateLegacyToVersions();
+assert(localStorage.getItem('cv_data') === null, '半迁移收尾: 清残留老键');
+assert(JSON.stringify(api.loadVersionIndex()) === beforeIdx, '半迁移收尾: 索引不动');
+
+// ---- 6. 失败回退: 写新键抛错 → cv_data 原样保留, 索引不建, 下轮可重试 ----
+freshStorage(function (k) { return k === api.dataKeyOf('v_default', 'zh'); });
+localStorage.setItem('cv_data', legacy);
+api.migrateLegacyToVersions();
+assert(localStorage.getItem('cv_data') === legacy, '迁移失败回退: 老键原样保留');
+assert(localStorage.getItem('cv_versions') === null, '迁移失败回退: 索引未建');
+
+// ---- 7. loadCvData 回退路径: 老键在 + 索引空 → 按旧逻辑直接用老数据 ----
+await api.loadCvData();
+assert(api.getCvData().profile.name === '张三', '迁移失败时 loadCvData 走老键');
+assert(localStorage.getItem('cv_data') !== null || api.loadVersionIndex().length === 1, 'loadCvData 内部重试迁移或保老键');
+
+// ---- 8. 多版本读写隔离: 从 A 建 B, 改 B 不影响 A ----
+freshStorage();
+await api.loadCvData();
+await tick();
+idx = api.loadVersionIndex();
+const idA = idx[0].id;
+api.setCvData({ schemaVersion: '2026-08-19', profile: { name: 'A版' }, sections: [] });
+api.saveCvData();
+const idB = api.createVersion('版本B', idA);
+await tick(); await tick();
+assert(idB && idB !== idA, 'createVersion 从 A 复制建 B');
+assert(api.loadVersionIndex()[0].id === idB, '新版本 unshift 到索引头');
+assert(JSON.parse(localStorage.getItem(api.dataKeyOf(idB, 'zh'))).profile.name === 'A版', 'B 槽位深拷贝 A 数据');
+api.setCvData({ schemaVersion: '2026-08-19', profile: { name: 'B版专属' }, sections: [] });
+api.saveCvData();
+assert(JSON.parse(localStorage.getItem(api.dataKeyOf(idA, 'zh'))).profile.name === 'A版', '改 B 不影响 A 槽位 (隔离)');
+assert(JSON.parse(localStorage.getItem(api.dataKeyOf(idB, 'zh'))).profile.name === 'B版专属', 'B 槽位已更新');
+assert(api.getCvData().profile.name === 'B版专属', '切换后 cvData 指向 B');
+
+// ---- 9. 版本操作: 重命名/复制/空名拒绝/删最后一个拒绝 ----
+assert(api.createVersion('   ') === null, '空版本名拒绝');
+assert(api.renameVersion(idB, '  ') === false, '空重命名拒绝');
+assert(api.renameVersion(idB, 'B改名') === true && api.loadVersionIndex()[0].name === 'B改名', '重命名生效');
+const idC = api.duplicateVersion(idA);
+await tick(); await tick();
+assert(idC && api.loadVersionIndex()[0].name === 'A版 副本' || api.loadVersionIndex()[0].name === '默认简历 副本', '复制版本名加 副本');
+freshStorage();
+await api.loadCvData();
+await tick();
+assert(api.deleteVersion(api.loadVersionIndex()[0].id) === false, '最后一个版本禁止删');
+
+// ---- 10. getActive 回退: 坏指针 → 索引第一项; lang 不在 langs → zh ----
+freshStorage();
+localStorage.setItem('cv_versions', JSON.stringify([{ id: 'v_x', name: 'X', langs: ['zh'], created: '', updated: '' }]));
+localStorage.setItem('cv_active', JSON.stringify({ id: 'v_gone', lang: 'zh' }));
+assert(api.getActive().id === 'v_x', 'cv_active 指向不存在 id → 回退索引第一项');
+localStorage.setItem('cv_active', JSON.stringify({ id: 'v_x', lang: 'en' }));
+assert(api.getActive().lang === 'zh', 'lang 不在版本 langs 里 → 回退 zh');
+localStorage.setItem('cv_active', 'broken json{');
+assert(api.getActive().id === 'v_x', 'cv_active 坏 JSON → 回退索引第一项');
+
+// ---- 11. en 变体: ensure 幂等 + en_meta + remove 清理并修 active ----
+freshStorage();
+await api.loadCvData();
+await tick();
+const vid = api.loadVersionIndex()[0].id;
+api.ensureEnVariant(vid);
+assert(api.loadVersionIndex()[0].langs.join(',') === 'zh,en', 'ensureEnVariant 加 en');
+assert(localStorage.getItem(api.dataKeyOf(vid, 'en')) !== null, 'en 槽位已写 (深拷贝 zh)');
+const meta = api.loadEnMeta(vid);
+assert(meta && meta.sourceHash && meta.translatedAt && meta.glossary !== undefined, 'en_meta 结构齐');
+const metaJson = localStorage.getItem(api.enMetaKeyOf(vid));
+api.ensureEnVariant(vid);
+assert(localStorage.getItem(api.enMetaKeyOf(vid)) === metaJson, 'ensureEnVariant 幂等 (二次调用不动)');
+assert(api.computeSourceHash(JSON.parse(localStorage.getItem(api.dataKeyOf(vid, 'zh')))) === meta.sourceHash, 'sourceHash 与 zh 内容一致');
+localStorage.setItem('cv_active', JSON.stringify({ id: vid, lang: 'en' }));
+api.removeEnVariant(vid);
+assert(api.loadVersionIndex()[0].langs.join(',') === 'zh', 'removeEnVariant 移除 en');
+assert(localStorage.getItem(api.dataKeyOf(vid, 'en')) === null && localStorage.getItem(api.enMetaKeyOf(vid)) === null, 'en 两个键删除');
+assert(JSON.parse(localStorage.getItem('cv_active')).lang === 'zh', 'active 指正被删的 en → 退回 zh');
+
+// ---- 12. 头像按版本绑定: 存当前版本键, 同名不同版本互不串 ----
+freshStorage();
+await api.loadCvData();
+await tick();
+const v1 = api.loadVersionIndex()[0].id;
+api.saveAvatar('data:aaa');
+assert(localStorage.getItem('__cv_avatar_' + v1) === 'data:aaa', '头像存版本键');
+assert(api.loadAvatar() === 'data:aaa', 'loadAvatar 读当前版本');
+api.clearAvatar();
+assert(api.loadAvatar() === null, 'clearAvatar 清当前版本');
+api.saveAvatar('data:bbb'); // 过渡兼容: 单参调用
+assert(localStorage.getItem('__cv_avatar_' + v1) === 'data:bbb', 'saveAvatar(base64) 新签名');
+
+console.log('versions-store self-check OK (40 assertions)');

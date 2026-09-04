@@ -1685,6 +1685,7 @@ button.identity-pill:hover {
 
 
   .floating-toolbar,
+  .version-bar,
   .toast-container,
   .menu-button {
     display: none;
@@ -1711,6 +1712,11 @@ button.identity-pill:hover {
 
   .floating-toolbar {
     right: 20px;
+    bottom: 20px;
+  }
+
+  .version-bar {
+    left: 20px;
     bottom: 20px;
   }
 }
@@ -1842,6 +1848,11 @@ button.identity-pill:hover {
     display: none;
   }
 
+  /* ponytail: 移动端宽度紧张, 切换器让位 — 版本/语言切换走编辑器外首页, 窄屏用户用桌面或接受缺失. */
+  .version-bar {
+    display: none;
+  }
+
   .editor-panel {
     width: 100%;
     max-width: 100vw;
@@ -1868,3 +1879,111 @@ button.identity-pill:hover {
     padding: 12px 18px;
   }
 }
+/* ========== 版本×语言切换器 (首页) ========== */
+/* ponytail: 与 .floating-toolbar 同族悬浮 chrome, 固定在左下 (缩放工具在右下), 打印/移动端隐藏规则见下. */
+.version-bar {
+  position: fixed;
+  left: 28px;
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  z-index: 100;
+}
+
+.version-bar select {
+  max-width: 180px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft, #d1d5db);
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--text-main, #0f172a);
+  font-size: 13px;
+}
+
+.lang-toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.lang-toggle button {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft, #475569);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lang-toggle button:hover {
+  background: var(--accent-light, #eff6ff);
+  color: var(--accent, #0ea5e9);
+}
+
+.lang-toggle button.is-active {
+  background: var(--accent, #0ea5e9);
+  color: #fff;
+}
+
+/* ponytail: EN 槽位不存在时的「生成英文版」占位态 — 虚线框示意「还没生成」, 点击只给引导 toast. */
+.lang-toggle button.is-placeholder {
+  border-style: dashed;
+  border-color: var(--line-soft, #d1d5db);
+  white-space: nowrap;
+}
+
+/* ---- 备份列表 (data.js showBackupList, 内联样式已收口到这里) ---- */
+.backup-list {
+  padding: 8px 16px;
+  border-top: 1px solid var(--line-soft, #e5e7eb);
+  font-size: 12px;
+}
+
+.backup-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.backup-list-btn {
+  font-size: 12px;
+  padding: 2px 10px;
+}
+
+/* ---- AI 翻译面板按钮行 ---- */
+.llm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---- 术语表 / 隐私确认弹窗 (骨架复用 .style-modal, llm.js) ---- */
+.glossary-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.glossary-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft, #d1d5db);
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.glossary-row .module-action-remove {
+  flex: none;
+}
+

@@ -9,11 +9,12 @@
 </head>
 <body>
   <noscript>
-    <div style="padding:16px;background:#fef3c7;color:#92400e;text-align:center;font-size:14px;font-family:sans-serif;">
+    <div style="padding:16px;background:#fef3c7;color:#92400e;text-align:center;font-size:14px;font-family:sans-serif;" data-i18n="chrome.noscript">
       您的浏览器未启用 JavaScript，简历内容仍可正常阅读，但缩放和编辑功能不可用。
     </div>
   </noscript>
-  <button type="button" class="menu-button" id="menuBtn" aria-label="打开编辑菜单" title="打开编辑菜单">☰</button>
+  <!-- ponytail: 静态文案走 data-i18n 属性 (design-i18n-audit §2.3) — HTML 保持中文原文单一来源, JS 挂掉页面仍可读. -->
+  <button type="button" class="menu-button" id="menuBtn" aria-label="打开编辑菜单" title="打开编辑菜单" data-i18n-attr="aria-label:chrome.openMenu;title:chrome.openMenu">☰</button>
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- ponytail: 通用样式配置弹窗 — 各模块 ⚙ 打开, body 由 openStyleModal 动态注入. -->
@@ -22,7 +23,7 @@
     <div class="style-modal-panel" role="dialog" aria-modal="true" aria-labelledby="styleModalTitle">
       <div class="style-modal-head">
         <h3 id="styleModalTitle"></h3>
-        <button type="button" class="style-modal-close" data-modal-close aria-label="关闭">×</button>
+        <button type="button" class="style-modal-close" data-modal-close aria-label="关闭" data-i18n-attr="aria-label:chrome.close">×</button>
       </div>
       <div class="style-modal-body" id="styleModalBody"></div>
     </div>
@@ -34,28 +35,28 @@
     <div class="style-modal-overlay" data-modal-close></div>
     <div class="style-modal-panel" role="dialog" aria-modal="true" aria-labelledby="cropModalTitle">
       <div class="style-modal-head">
-        <h3 id="cropModalTitle">调整头像</h3>
-        <button type="button" class="style-modal-close" data-modal-close aria-label="关闭">×</button>
+        <h3 id="cropModalTitle" data-i18n="chrome.cropTitle">调整头像</h3>
+        <button type="button" class="style-modal-close" data-modal-close aria-label="关闭" data-i18n-attr="aria-label:chrome.close">×</button>
       </div>
       <div class="style-modal-body">
         <div class="crop-stage"><div class="crop-frame" id="cropFrame"><img id="cropImg" alt="" draggable="false"></div></div>
         <div class="crop-controls">
-          <div class="crop-row"><span>形状</span><div class="vis-toggles">
-            <label class="vis-toggle"><input type="radio" name="pref.avatarShape" data-vis-pref="avatarShape" value="rounded">圆角</label>
-            <label class="vis-toggle"><input type="radio" name="pref.avatarShape" data-vis-pref="avatarShape" value="circle">圆形</label>
-            <label class="vis-toggle"><input type="radio" name="pref.avatarShape" data-vis-pref="avatarShape" value="square">直角</label>
+          <div class="crop-row"><span data-i18n="chrome.cropShape">形状</span><div class="vis-toggles">
+            <label class="vis-toggle"><input type="radio" name="pref.avatarShape" data-vis-pref="avatarShape" value="rounded"><span data-i18n="chrome.shapeRounded">圆角</span></label>
+            <label class="vis-toggle"><input type="radio" name="pref.avatarShape" data-vis-pref="avatarShape" value="circle"><span data-i18n="chrome.shapeCircle">圆形</span></label>
+            <label class="vis-toggle"><input type="radio" name="pref.avatarShape" data-vis-pref="avatarShape" value="square"><span data-i18n="chrome.shapeSquare">直角</span></label>
             <!-- ponytail: 正方形已从 UI 删除 — 等价于 直角+下方「方形 1:1」; prefs 里的旧 squareBox 值仍兼容 (avatarShapeIsSquare). -->
           </div></div>
-          <div class="crop-row"><span>缩放</span><input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1"></div>
+          <div class="crop-row"><span data-i18n="chrome.cropZoom">缩放</span><input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1"></div>
           <div class="crop-row">
-            <span>选框高</span><input type="number" id="cropFH" min="160" max="560" step="10"> px
-            <button type="button" class="editor-btn" data-crop-ratio="5:7">证件照 5:7</button>
-            <button type="button" class="editor-btn" data-crop-ratio="1:1">方形 1:1</button>
+            <span data-i18n="chrome.cropFrameH">选框高</span><input type="number" id="cropFH" min="160" max="560" step="10"> px
+            <button type="button" class="editor-btn" data-crop-ratio="5:7" data-i18n="chrome.cropRatio57">证件照 5:7</button>
+            <button type="button" class="editor-btn" data-crop-ratio="1:1" data-i18n="chrome.cropRatio11">方形 1:1</button>
           </div>
         </div>
         <div class="crop-actions">
-          <button type="button" class="editor-btn" id="cropResetBtn">清除裁剪</button>
-          <button type="button" class="editor-btn" id="cropSaveBtn">保存</button>
+          <button type="button" class="editor-btn" id="cropResetBtn" data-i18n="chrome.cropReset">清除裁剪</button>
+          <button type="button" class="editor-btn" id="cropSaveBtn" data-i18n="chrome.save">保存</button>
         </div>
       </div>
     </div>
@@ -81,50 +82,62 @@
     </div>
   </div>
 
-  <aside class="floating-toolbar" aria-label="简历缩放工具">
-    <button type="button" class="tool-button" data-action="zoom-in" aria-label="放大简历">+</button>
-    <button type="button" class="tool-button" data-action="zoom-out" aria-label="缩小简历">−</button>
-    <button type="button" class="tool-button reset-button" data-action="reset" aria-label="重置简历缩放">100%</button>
+  <aside class="floating-toolbar" aria-label="简历缩放工具" data-i18n-attr="aria-label:chrome.zoomToolbar">
+    <button type="button" class="tool-button" data-action="zoom-in" aria-label="放大简历" data-i18n-attr="aria-label:chrome.zoomIn">+</button>
+    <button type="button" class="tool-button" data-action="zoom-out" aria-label="缩小简历" data-i18n-attr="aria-label:chrome.zoomOut">−</button>
+    <button type="button" class="tool-button reset-button" data-action="reset" aria-label="重置简历缩放" data-i18n-attr="aria-label:chrome.zoomReset">100%</button>
   </aside>
+
+  <!-- ponytail: 版本×语言切换器 — 壳是静态的, 选项/状态由 renderer.js buildVersionSwitcher 动态填充 (renderCv 钩子).
+       EN 槽位不存在时 EN 按钮变「生成英文版」占位, 点击走 requestEnGeneration stub (LLM 管线下一阶段接线). -->
+  <div class="version-bar" id="versionBar">
+    <select id="versionSelect" aria-label="切换简历版本" data-i18n-attr="aria-label:chrome.versionSwitch"></select>
+    <div class="lang-toggle" role="group" aria-label="切换简历语言" data-i18n-attr="aria-label:chrome.langSwitch">
+      <button type="button" data-lang="zh">中</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+  </div>
 
   <input type="file" id="fileImportInput" accept=".json,.md,application/json" hidden>
 
   <div class="editor-panel" id="editorPanel">
     <div class="editor-header">
-      <h2>编辑简历</h2>
-      <button type="button" class="editor-close" id="closeEditor" aria-label="关闭编辑">×</button>
+      <h2 data-i18n="chrome.editorTitle">编辑简历</h2>
+      <button type="button" class="editor-close" id="closeEditor" aria-label="关闭编辑" data-i18n-attr="aria-label:chrome.closeEditor">×</button>
     </div>
     <div class="editor-content" id="editorContent"></div>
     <div class="editor-footer">
       <div class="dropdown" id="importDropdown">
         <button type="button" class="editor-btn dropdown-toggle" data-dropdown="importDropdown">
-          导入 <span class="dropdown-arrow">▾</span>
+          <span data-i18n="chrome.import">导入</span> <span class="dropdown-arrow">▾</span>
         </button>
         <div class="dropdown-menu" hidden>
-          <button type="button" class="dropdown-item" data-action="import-json">导入 JSON</button>
-          <button type="button" class="dropdown-item" data-action="import-md">导入 Markdown</button>
+          <button type="button" class="dropdown-item" data-action="import-json" data-i18n="chrome.importJson">导入 JSON</button>
+          <button type="button" class="dropdown-item" data-action="import-md" data-i18n="chrome.importMd">导入 Markdown</button>
         </div>
       </div>
       <div class="dropdown" id="exportDropdown">
         <button type="button" class="editor-btn dropdown-toggle" data-dropdown="exportDropdown">
-          导出 <span class="dropdown-arrow">▾</span>
+          <span data-i18n="chrome.export">导出</span> <span class="dropdown-arrow">▾</span>
         </button>
         <div class="dropdown-menu" hidden>
-          <button type="button" class="dropdown-item" data-action="export-json">导出 JSON（数据）</button>
-          <button type="button" class="dropdown-item" data-action="export-md">导出 Markdown（数据）</button>
-          <button type="button" class="dropdown-item" data-action="export-png">导出 PNG（图片，文字不可搜索）</button>
-          <button type="button" class="dropdown-item" data-action="print">导出 PDF（浏览器打印，文字可搜索）</button>
+          <button type="button" class="dropdown-item" data-action="export-json" data-i18n="chrome.exportJson">导出 JSON（数据）</button>
+          <button type="button" class="dropdown-item" data-action="export-md" data-i18n="chrome.exportMd">导出 Markdown（数据）</button>
+          <button type="button" class="dropdown-item" data-action="export-png" data-i18n="chrome.exportPng">导出 PNG（图片，文字不可搜索）</button>
+          <button type="button" class="dropdown-item" data-action="print" data-i18n="chrome.exportPdf">导出 PDF（浏览器打印，文字可搜索）</button>
         </div>
       </div>
-      <button type="button" class="editor-btn" data-action="restore-backup">恢复备份</button>
-      <button type="button" class="editor-btn" data-action="copy-errors">复制错误</button>
-      <button type="button" class="editor-btn" data-action="reset-data">重置默认</button>
-      <button type="button" class="editor-btn primary" id="saveData">保存</button>
+      <button type="button" class="editor-btn" data-action="restore-backup" data-i18n="chrome.restoreBackup">恢复备份</button>
+      <button type="button" class="editor-btn" data-action="copy-errors" data-i18n="chrome.copyErrors">复制错误</button>
+      <button type="button" class="editor-btn" data-action="reset-data" data-i18n="chrome.resetData">重置默认</button>
+      <button type="button" class="editor-btn primary" id="saveData" data-i18n="chrome.save">保存</button>
     </div>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="js/config.js"></script>
+  <!-- ponytail: i18n.js 插在 config 后 utils 前 (design-i18n-audit §7.1) — fmtDateRange/codeLabel 运行时消费 ct/contentLang. -->
+  <script src="js/i18n.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/pagination.js"></script>
   <script src="js/zoom.js"></script>
@@ -132,6 +145,8 @@
   <script src="js/data.js"></script>
   <script src="js/prefs.js"></script>
   <script src="js/renderer.js"></script>
+  <!-- ponytail: llm.js 须在 editor.js 前 (editor 的 AI 翻译钩子调它的 llmStartTranslation/llmOpenGlossaryPanel). -->
+  <script src="js/llm.js"></script>
   <script src="js/editor.js"></script>
   <script src="js/app.js"></script>
 </body>

@@ -44,7 +44,7 @@ function renderIdentityEssential(p) {
     const iconKey = it[0], v = it[1], visKey = it[3] || iconKey;
     if (!v || !String(v).trim() || !isProfileShown(visKey)) return;
     let node;
-    if (it[2] === 'copy') { node = document.createElement('button'); node.type = 'button'; node.dataset.copy = v; node.setAttribute('aria-label', '复制' + v); }
+    if (it[2] === 'copy') { node = document.createElement('button'); node.type = 'button'; node.dataset.copy = v; node.setAttribute('aria-label', (typeof t === 'function' ? t('aria.copyValue', { v: v }) : '复制' + v)); }
     else node = document.createElement('span');
     node.className = it[2] === 'copy' ? 'identity-item identity-action' : 'identity-item';
     node.innerHTML = plain ? '' : iconSvg(IDENTITY_ICONS[iconKey]);
@@ -125,14 +125,14 @@ function renderIdentityLine(p) {
   el.classList.toggle('plain', plain);
   let count = 0;
   const addPill = function (node) { el.appendChild(node); count++; };
-  const items = [['nativePlace', '籍贯'], ['jobStatus', '求职状态'], ['github', 'GitHub', 'link'], ['wechat', '微信'], ['email', '邮箱', 'copy']];
+  const items = [['nativePlace', _ct('field.nativePlace', '籍贯')], ['jobStatus', _ct('field.jobStatus', '求职状态')], ['github', 'GitHub', 'link'], ['wechat', _ct('editor.tglWechat', '微信')], ['email', _ct('field.email', '邮箱'), 'copy']];
   items.forEach(function (it) {
     const k = it[0], v = p[k];
     if (!v || !String(v).trim() || !isProfileShown(k)) return;
     const dv = k === 'jobStatus' ? codeLabel('jobStatus', v) : String(v); // ponytail: 枚举存码, 显示走 CODE_LABELS.
     let node;
     if (it[2] === 'link') { node = document.createElement('a'); node.href = (String(v).startsWith('http') ? '' : 'https://') + v; node.target = '_blank'; node.rel = 'noopener noreferrer'; }
-    else if (it[2] === 'copy') { node = document.createElement('button'); node.type = 'button'; node.dataset.copy = v; node.setAttribute('aria-label', '复制' + v); }
+    else if (it[2] === 'copy') { node = document.createElement('button'); node.type = 'button'; node.dataset.copy = v; node.setAttribute('aria-label', (typeof t === 'function' ? t('aria.copyValue', { v: v }) : '复制' + v)); }
     else node = document.createElement('span');
     node.className = it[2] === 'copy' ? 'identity-pill identity-action' : 'identity-pill';
     const val = it[2] === 'copy' ? '<span>' + esc(dv) + '</span>' : esc(dv); // ponytail: copy 的值包 span, flashCopiedState 需要
@@ -143,10 +143,10 @@ function renderIdentityLine(p) {
   const sal = ej.salary || {};
   const tags = [];
   if (isProfileShown('expectJobs')) {
-    if (ej.title && String(ej.title).trim()) tags.push({ k: '期望职位', v: ej.title + (ej.jobType ? ' · ' + ej.jobType : '') });
-    if (sal.low || sal.high) tags.push({ k: '期望薪资', v: (sal.low || '?') + '-' + (sal.high || '?') + 'K' });
+    if (ej.title && String(ej.title).trim()) tags.push({ k: _ct('render.expectTitle', '期望职位'), v: ej.title + (ej.jobType ? ' · ' + jobTypeLabel(ej.jobType) : '') });
+    if (sal.low || sal.high) tags.push({ k: _ct('render.expectSalary', '期望薪资'), v: (sal.low || '?') + '-' + (sal.high || '?') + 'K' });
   }
-  if (isProfileShown('expectIndustry') && p.expectIndustry && String(p.expectIndustry).trim()) tags.push({ k: '期望行业', v: p.expectIndustry });
+  if (isProfileShown('expectIndustry') && p.expectIndustry && String(p.expectIndustry).trim()) tags.push({ k: _ct('field.expectIndustry', '期望行业'), v: p.expectIndustry });
   let broke = false;
   tags.forEach(function (t) {
     // ponytail: 纯文本模式下期望类单独一行 — 首个期望标签前插强制换行符.
@@ -162,6 +162,9 @@ function renderIdentityLine(p) {
 
 function renderCv() {
   if (!cvData) return; const d = cvData;
+  // ponytail: i18n/切换器刷新钩在 renderCv — 启动链 (app.js) 与 setActiveVersion (data.js) 都必经这里, 免改外部文件.
+  if (typeof applyUiI18n === 'function') applyUiI18n();
+  buildVersionSwitcher();
   document.querySelectorAll('[data-render]').forEach(function (el) {
     const key = el.dataset.render, ps = key.split('.');
     let v = d[ps[0]];
@@ -170,7 +173,7 @@ function renderCv() {
     else if (el.tagName === 'BUTTON') { if (v) el.dataset.copy = v; }
     else if (el.classList.contains('resume-avatar')) {
       let url = v;
-      if (!url && d.profile && d.profile.name) { const local = loadAvatar(d.profile.name); if (local) url = local; }
+      if (!url) { const local = loadAvatar(); if (local) url = local; } // ponytail: 头像槽已绑版本 id (data.js avatarKey), 不再按姓名查.
       if (url) el.style.setProperty('--avatar-image', "url('" + url + "')");
       // ponytail: 头像显隐 = prefs 开关 && 有图. 无图时收起整个头像列, 不留空占位框.
       document.body.classList.toggle('no-avatar', !url || (typeof cvPrefs === 'object' && cvPrefs && cvPrefs.showAvatar === false));
@@ -182,5 +185,83 @@ function renderCv() {
   if (d.profile && d.profile.title) document.title = d.profile.name + ' - ' + d.profile.title;
   const rs = document.getElementById('resumeSource'); if (!rs) return;
   const hd = rs.querySelector('.resume-header'); rs.replaceChildren(); if (hd) rs.appendChild(hd);
-  (d.sections || []).forEach(function (sec, i) { const dom = createSectionDOM(i); const h2 = dom.querySelector('h2'); if (h2) h2.textContent = sec.title || (SECTION_CONFIG[sec.type] || {}).label || ''; rs.appendChild(dom); const le = dom.querySelector('[data-render-list]'); if (le) renderSectionContent(le, i); });
+  (d.sections || []).forEach(function (sec, i) { const dom = createSectionDOM(i); const h2 = dom.querySelector('h2'); if (h2) h2.textContent = sectionDisplayTitle(sec); rs.appendChild(dom); const le = dom.querySelector('[data-render-list]'); if (le) renderSectionContent(le, i); });
 }
+
+/* ---- 版本×语言切换器 (首页工具栏, design-i18n-audit §4 / 任务4) ---- */
+// ponytail: 切换器是首页 chrome 但数据来自版本索引 (data.js) — renderCv 启动后必跑, 钩子挂这里免改 app.js.
+// sig 指纹防重建: liveSync 每次击键都 renderCv, 签名不变不动 DOM (不打断用户正在展开的 select).
+function buildVersionSwitcher() {
+  const bar = document.getElementById('versionBar');
+  if (!bar || typeof loadVersionIndex !== 'function') return;
+  bindVersionSwitcher(bar);
+  const idx = loadVersionIndex(), act = getActive();
+  const sig = JSON.stringify([idx, act, uiLang()]);
+  if (bar.dataset.sig === sig) return;
+  bar.dataset.sig = sig;
+  const sel = document.getElementById('versionSelect');
+  if (sel) {
+    sel.replaceChildren();
+    idx.forEach(function (v) {
+      const o = document.createElement('option');
+      o.value = v.id; o.textContent = v.name;
+      if (v.id === act.id) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+  const v = act.id ? findVersion(act.id) : null;
+  const hasEn = !!(v && (v.langs || []).indexOf('en') >= 0);
+  const zb = bar.querySelector('[data-lang="zh"]'), eb = bar.querySelector('[data-lang="en"]');
+  if (zb) zb.classList.toggle('is-active', act.lang !== 'en');
+  if (eb) {
+    eb.classList.toggle('is-active', act.lang === 'en');
+    // ponytail: EN 槽位不存在时按钮变「生成英文版」占位 — 真正翻译管线下一阶段接线, 本期点击走 requestEnGeneration stub.
+    eb.classList.toggle('is-placeholder', !hasEn);
+    eb.textContent = hasEn ? 'EN' : t('version.genEn');
+  }
+}
+function bindVersionSwitcher(bar) {
+  if (bar.dataset.bound) return;
+  bar.dataset.bound = '1';
+  bar.addEventListener('change', function (ev) {
+    if (ev.target.id !== 'versionSelect') return;
+    // 目标版本没有当前语言槽时 setActiveVersion 自己回落 zh.
+    setActiveVersion(ev.target.value, activeLang());
+  });
+  bar.addEventListener('click', function (ev) {
+    const b = ev.target.closest('[data-lang]'); if (!b) return;
+    const act = getActive(); if (!act.id) return;
+    const lang = b.dataset.lang;
+    if (lang === 'en') {
+      const v = findVersion(act.id);
+      if (!v || (v.langs || []).indexOf('en') < 0) { requestEnGeneration(); return; }
+    }
+    if (lang === act.lang) return;
+    if (lang === 'en') maybeOfferEnProfileTrim(act.id);
+    setActiveVersion(act.id, lang);
+  });
+}
+// ponytail: 英文版首次切换提示 (每版本一次, 记 cv_prefs.enTrimOffered) — 一键隐藏 照片/籍贯/出生日期,
+// 全走既有 showAvatar/profileHidden 视图机制, 不动数据; 用户可随时在「个人信息样式」改回.
+function maybeOfferEnProfileTrim(versionId) {
+  if (!cvPrefs) return;
+  if (!cvPrefs.enTrimOffered || typeof cvPrefs.enTrimOffered !== 'object' || Array.isArray(cvPrefs.enTrimOffered)) cvPrefs.enTrimOffered = {};
+  if (cvPrefs.enTrimOffered[versionId]) return;
+  cvPrefs.enTrimOffered[versionId] = true; savePrefs();
+  if (!confirm(t('confirm.enTrim'))) return;
+  ['nativePlace', 'birthDate'].forEach(function (k) { if (cvPrefs.profileHidden.indexOf(k) < 0) cvPrefs.profileHidden.push(k); });
+  cvPrefs.showAvatar = false;
+  savePrefs(); applyPrefs();
+  showToast(t('toast.enTrimDone'), 'success', 4000);
+}
+// ponytail: LLM 管线入口 — EN 槽位不存在时的占位动作: 打开编辑器并滚动到「AI 翻译」面板引导配置.
+function requestEnGeneration() {
+  openEditor();
+  showToast(t('toast.enGuide'), 'info', 6000);
+  const panel = document.querySelector('.editor-section-llm');
+  if (panel && panel.scrollIntoView) {
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    panel.classList.remove('preview-highlight'); void panel.offsetWidth; panel.classList.add('preview-highlight');
+  }
+}
+

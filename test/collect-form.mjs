@@ -6,7 +6,8 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'js');
-const src = ['utils.js', 'config.js', 'data.js', 'editor.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
+// ponytail: editor.js 文案已走 i18n.js t() — 加载列表补 i18n.js (design-i18n-audit §2.4).
+const src = ['i18n.js', 'utils.js', 'config.js', 'data.js', 'editor.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
 
 let inputs = [];
 const ecStub = {

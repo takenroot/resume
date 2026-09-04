@@ -3,19 +3,21 @@
    =========================================================== */
 function buildEditorForm() {
   if (!cvData) return; const ec = document.getElementById('editorContent'); if (!ec) return;
-  let hh = buildEditorPrefs() + '<div class="editor-section"><h3>个人信息 <button type="button" class="module-style-btn" data-style-modal="profile" aria-label="个人信息样式配置" title="样式配置">⚙</button></h3>' + buildProfileFields(cvData.profile) + '</div>';
+  // ponytail: data-profile-heading 标记替代「h3 文本 === 个人信息」字面量比较 (scrollPreviewToSection) — 界面语言切换后仍命中.
+  let hh = buildEditorPrefs() + buildEditorLlm() + '<div class="editor-section"><h3 data-profile-heading>' + t('editor.profile') + ' <button type="button" class="module-style-btn" data-style-modal="profile" aria-label="' + t('editor.profileStyleTitle') + '" title="' + t('editor.styleConfig') + '">⚙</button></h3>' + buildProfileFields(cvData.profile) + '</div>';
   (cvData.sections || []).forEach(function (sec, idx) { hh += buildEditorSectionForm(sec, idx); });
-  hh += '<div class="editor-add-section"><button type="button" class="editor-add-btn" id="addSectionBtn">+ 添加模块</button><div class="add-section-menu" id="addSectionMenu" hidden>' + Object.keys(SECTION_CONFIG).map(function (t) { return '<button type="button" class="dropdown-item" data-add-type="' + t + '">' + (SECTION_CONFIG[t] ? SECTION_CONFIG[t].label : t) + '</button>'; }).join('') + '</div></div>';
+  hh += '<div class="editor-add-section"><button type="button" class="editor-add-btn" id="addSectionBtn">' + t('editor.addSection') + '</button><div class="add-section-menu" id="addSectionMenu" hidden>' + Object.keys(SECTION_CONFIG).map(function (tp) { return '<button type="button" class="dropdown-item" data-add-type="' + tp + '">' + esc(defaultModuleTitle(tp) || tp) + '</button>'; }).join('') + '</div></div>';
   ec.innerHTML = hh;
   restoreCollapseState();
   const ab = document.getElementById('addSectionBtn'), am = document.getElementById('addSectionMenu');
   if (ab && am) { ab.addEventListener('click', function (e) { e.stopPropagation(); am.hidden = !am.hidden; }); am.querySelectorAll('[data-add-type]').forEach(function (b) { b.addEventListener('click', function () { collectFormData(); cvData.sections.push(getDefaultSection(b.dataset.addType)); buildEditorForm(); }); }); }
   bindPrefChangeEvents();
+  bindI18nPrefEvents();
 }
 
 // ponytail: 单一来源 — headerLabel / placeholder / liveSync label 刷新都走这个.
 // 用户改过 sec.title 就用用户的 (他们会自定义模块名), 没改回退到 type 默认 label.
-function moduleLabel(sec) { return (sec && sec.title) || (SECTION_CONFIG[sec && sec.type] || {}).label || ''; }
+function moduleLabel(sec) { return sectionDisplayTitle(sec); }
 
 // ponytail: 折叠记忆 — 签名键走 utils.js 纯函数, 这里补 SECTION_CONFIG 上下文 (默认 label / 首字段名).
 function editorSectionSig(sec) { return sectionSig(sec, (SECTION_CONFIG[sec.type] || {}).label); }
@@ -41,17 +43,17 @@ function buildEditorSectionForm(sec, idx) {
   let hh = '<div class="editor-section editor-module" data-section-index="' + idx + '">';
   hh += '<div class="editor-module-header"><span class="module-type-label">' + esc(moduleLabel(sec)) + '</span><div class="module-actions">';
   // ponytail: 模块级样式弹窗 — 目前只有 education 有字段显隐开关, 其它模块不加按钮.
-  if (sec.type === 'education') hh += '<button type="button" class="module-style-btn" data-style-modal="education" aria-label="教育背景样式配置" title="样式配置">⚙</button>';
-  hh += '<span class="drag-handle" draggable="true" data-drag="section" data-index="' + idx + '" title="拖拽排序">⠿</span>';
-  hh += '<button type="button" class="module-action-btn collapse-btn" data-action="toggle-section-collapse" data-index="' + idx + '" title="折叠/展开"></button>';
-  hh += '<button type="button" class="module-action-btn" data-action="move-section-up" data-index="' + idx + '" title="上移"' + (idx === 0 ? ' disabled' : '') + '>↑</button>';
-  hh += '<button type="button" class="module-action-btn" data-action="move-section-down" data-index="' + idx + '" title="下移"' + (idx === (cvData.sections || []).length - 1 ? ' disabled' : '') + '>↓</button>';
-  hh += '<button type="button" class="module-action-btn module-action-remove" data-action="remove-section" data-index="' + idx + '" title="删除模块">×</button>';
+  if (sec.type === 'education') hh += '<button type="button" class="module-style-btn" data-style-modal="education" aria-label="' + t('editor.eduStyleTitle') + '" title="' + t('editor.styleConfig') + '">⚙</button>';
+  hh += '<span class="drag-handle" draggable="true" data-drag="section" data-index="' + idx + '" title="' + t('editor.dragSort') + '">⠿</span>';
+  hh += '<button type="button" class="module-action-btn collapse-btn" data-action="toggle-section-collapse" data-index="' + idx + '" title="' + t('editor.collapse') + '"></button>';
+  hh += '<button type="button" class="module-action-btn" data-action="move-section-up" data-index="' + idx + '" title="' + t('editor.moveUp') + '"' + (idx === 0 ? ' disabled' : '') + '>↑</button>';
+  hh += '<button type="button" class="module-action-btn" data-action="move-section-down" data-index="' + idx + '" title="' + t('editor.moveDown') + '"' + (idx === (cvData.sections || []).length - 1 ? ' disabled' : '') + '>↓</button>';
+  hh += '<button type="button" class="module-action-btn module-action-remove" data-action="remove-section" data-index="' + idx + '" title="' + t('editor.removeSection') + '">×</button>';
   hh += '</div></div>';
   hh += '<div class="editor-module-body">';
-  hh += '<div class="editor-field"><label>模块标题</label><input type="text" name="sectionTitle.' + idx + '" value="' + esc(sec.title || '') + '" placeholder="' + (cfg.label || '') + '"></div>';
+  hh += '<div class="editor-field"><label>' + t('editor.sectionTitle') + '</label><input type="text" name="sectionTitle.' + idx + '" value="' + esc(sec.title || '') + '" placeholder="' + esc(defaultModuleTitle(sec.type)) + '"></div>';
   if (cfg.contentField && cfg.editorContent) { hh += cfg.editorContent(cfg.contentField === 'items' ? (sec.items || []) : (sec.content || '')).replace(/\{idx\}/g, idx); }
-  else if (cfg.fields && cfg.fields.length > 0) { (sec.items || []).forEach(function (item, iIdx) { hh += buildItemCard(idx, iIdx, cfg.fields, item); }); hh += '<button type="button" class="editor-add-btn" data-add-item="' + idx + '">+ 添加条目</button>'; }
+  else if (cfg.fields && cfg.fields.length > 0) { (sec.items || []).forEach(function (item, iIdx) { hh += buildItemCard(idx, iIdx, cfg.fields, item); }); hh += '<button type="button" class="editor-add-btn" data-add-item="' + idx + '">' + t('editor.addItem') + '</button>'; }
   hh += '</div></div>';
   return hh;
 }
@@ -66,16 +68,18 @@ function renderItemFieldInput(f, v, name) {
     // ponytail: 值未设置时补空占位 option — 否则浏览器默认选中第一项, 一次保存就把「是」/fulltime 污染进数据 (空值省略的对称面).
     const sv = typeof v === 'boolean' ? (v ? '是' : '否') : v;
     const has = (f.options || []).indexOf(sv) >= 0;
-    const opts = (has ? '' : '<option value="" selected>—</option>') + (f.options || []).map(function (o) { return '<option value="' + esc(o) + '"' + (sv === o ? ' selected' : '') + '>' + esc(codeLabel(f.n, o)) + '</option>'; }).join('');
+    // ponytail: 是/否是界面语言 (enum.yes/no); 枚举存码走 codeLabel (内容语言); 语种等平台词汇走 codeLabel 透传.
+    const optLabel = function (o) { return o === '是' ? t('enum.yes') : o === '否' ? t('enum.no') : codeLabel(f.n, o); };
+    const opts = (has ? '' : '<option value="" selected>—</option>') + (f.options || []).map(function (o) { return '<option value="' + esc(o) + '"' + (sv === o ? ' selected' : '') + '>' + esc(optLabel(o)) + '</option>'; }).join('');
     return '<select name="' + name + '">' + opts + '</select>';
   }
   if (f.t === 'textarea') {
     const dv = f.a ? (Array.isArray(v) ? v.join('\n') : v) : v;
-    return '<textarea name="' + name + '"' + (f.p ? ' placeholder="' + f.p + '"' : '') + '>' + esc(dv || '') + '</textarea>';
+    return '<textarea name="' + name + '"' + (f.p ? ' placeholder="' + esc(f.pk ? t(f.pk) : f.p) + '"' : '') + '>' + esc(dv || '') + '</textarea>';
   }
   // ponytail: 短标签类 (tags) 单行逗号分隔走 arrTok, 长列表 (highlights 等) textarea 每行一条走 arr (只按行拆, 不碰文中顿号).
   const dv = f.a ? (Array.isArray(v) ? v.join(/tags/i.test(f.n) ? ', ' : '\n') : v) : v;
-  return '<input name="' + name + '" value="' + esc(dv || '') + '"' + (f.p ? ' placeholder="' + f.p + '"' : '') + '>';
+  return '<input name="' + name + '" value="' + esc(dv || '') + '"' + (f.p ? ' placeholder="' + esc(f.pk ? t(f.pk) : f.p) + '"' : '') + '>';
 }
 
 function buildItemCard(si, ii, fields, item) {
@@ -83,24 +87,85 @@ function buildItemCard(si, ii, fields, item) {
   // ponytail: header 带首字段值 (公司/项目名/学校) — 折叠后 #N 认不出是哪条.
   const fv = fields[0] && item[fields[0].n];
   hh += '<div class="editor-item-header"><span>#' + (ii + 1) + (fv ? ' ' + esc(fv) : '') + '</span><div class="item-header-actions">';
-  hh += '<span class="drag-handle" draggable="true" data-drag="item" data-section-index="' + si + '" data-item-index="' + ii + '" title="拖拽排序">⠿</span>';
-  hh += '<button type="button" class="item-action-btn collapse-btn" data-action="toggle-item-collapse" title="折叠/展开"></button>';
-  hh += '<button type="button" class="item-action-btn" data-action="move-item-up" data-section-index="' + si + '" data-item-index="' + ii + '" title="上移"' + (ii === 0 ? ' disabled' : '') + '>↑</button>';
-  hh += '<button type="button" class="item-action-btn" data-action="move-item-down" data-section-index="' + si + '" data-item-index="' + ii + '" title="下移">↓</button>';
-  hh += '<button type="button" class="item-action-btn" data-action="copy-item" data-section-index="' + si + '" data-item-index="' + ii + '" title="复制">⧉</button>';
-  hh += '<button type="button" class="editor-item-remove" data-section-index="' + si + '" data-item-index="' + ii + '" aria-label="移除">×</button></div></div>';
+  hh += '<span class="drag-handle" draggable="true" data-drag="item" data-section-index="' + si + '" data-item-index="' + ii + '" title="' + t('editor.dragSort') + '">⠿</span>';
+  hh += '<button type="button" class="item-action-btn collapse-btn" data-action="toggle-item-collapse" title="' + t('editor.collapse') + '"></button>';
+  hh += '<button type="button" class="item-action-btn" data-action="move-item-up" data-section-index="' + si + '" data-item-index="' + ii + '" title="' + t('editor.moveUp') + '"' + (ii === 0 ? ' disabled' : '') + '>↑</button>';
+  hh += '<button type="button" class="item-action-btn" data-action="move-item-down" data-section-index="' + si + '" data-item-index="' + ii + '" title="' + t('editor.moveDown') + '">↓</button>';
+  hh += '<button type="button" class="item-action-btn" data-action="copy-item" data-section-index="' + si + '" data-item-index="' + ii + '" title="' + t('editor.copyItem') + '">⧉</button>';
+  hh += '<button type="button" class="editor-item-remove" data-section-index="' + si + '" data-item-index="' + ii + '" aria-label="' + t('editor.removeItem') + '">×</button></div></div>';
   hh += '<div class="editor-item-content">';
-  fields.forEach(function (f) { hh += '<div class="editor-field"><label>' + f.l + '</label>' + renderItemFieldInput(f, item[f.n], 'item.' + si + '.' + ii + '.' + f.n) + '</div>'; });
+  fields.forEach(function (f) { hh += '<div class="editor-field"><label>' + esc(f.lk ? t(f.lk) : f.l) + '</label>' + renderItemFieldInput(f, item[f.n], 'item.' + si + '.' + ii + '.' + f.n) + '</div>'; });
   hh += '</div></div>';
   return hh;
 }
 
 function buildEditorPrefs() {
-  const to = Object.entries(THEMES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.theme === kv[0] ? ' selected' : '') + '>' + kv[1].name + '</option>'; }).join('');
-  const so = Object.entries(FONT_SIZES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.fontSize === kv[0] ? ' selected' : '') + '>' + kv[1].name + '</option>'; }).join('');
-  const fo = Object.entries(FONT_FAMILIES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.fontFamily === kv[0] ? ' selected' : '') + '>' + kv[1].name + '</option>'; }).join('');
-  return '<div class="editor-section editor-section-prefs"><h3>页面设置</h3><div class="prefs-row"><div class="editor-field"><label>主题配色</label><select id="prefTheme">' + to + '</select></div><div class="editor-field"><label>字号</label><select id="prefFontSize">' + so + '</select></div><div class="editor-field"><label>字体</label><select id="prefFontFamily">' + fo + '</select></div></div><p class="prefs-hint">打印页边距请在浏览器打印对话框里设置（建议选「无」或「最小」，本项目 @page 已固定 0mm）</p></div>';
+  const to = Object.entries(THEMES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.theme === kv[0] ? ' selected' : '') + '>' + t('enum.theme.' + kv[0]) + '</option>'; }).join('');
+  const so = Object.entries(FONT_SIZES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.fontSize === kv[0] ? ' selected' : '') + '>' + t('enum.fontSize.' + kv[0]) + '</option>'; }).join('');
+  const fo = Object.entries(FONT_FAMILIES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.fontFamily === kv[0] ? ' selected' : '') + '>' + t('enum.fontFamily.' + kv[0]) + '</option>'; }).join('');
+  const uo = ['zh', 'en'].map(function (l) { return '<option value="' + l + '"' + (uiLang() === l ? ' selected' : '') + '>' + (l === 'zh' ? '中文' : 'English') + '</option>'; }).join('');
+  return '<div class="editor-section editor-section-prefs"><h3>' + t('editor.pagePrefs') + '</h3><div class="prefs-row"><div class="editor-field"><label>' + t('editor.theme') + '</label><select id="prefTheme">' + to + '</select></div><div class="editor-field"><label>' + t('editor.fontSize') + '</label><select id="prefFontSize">' + so + '</select></div><div class="editor-field"><label>' + t('editor.fontFamily') + '</label><select id="prefFontFamily">' + fo + '</select></div><div class="editor-field"><label>' + t('editor.uiLang') + '</label><select id="prefUiLang">' + uo + '</select></div></div><p class="prefs-hint">' + t('editor.printHint') + '</p></div>';
 }
+
+/* ---- AI 翻译配置面板 (任务5 — 本期只做 UI+存储, 管线下一阶段 site/js/llm.js 接线) ---- */
+// ponytail: provider 预设两项 (design-llm-translate §0 CORS 结论) — openai=兼容端点默认 DeepSeek, claude=官方直连.
+// OpenAI 官方不发 CORS 头不可浏览器直连, 不给预设; 用户可自填任何兼容网关.
+const LLM_PRESETS = {
+  openai: { baseURL: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
+  claude: { baseURL: 'https://api.anthropic.com/v1/messages', model: 'claude-sonnet-4-5' }
+};
+function llmCfg() { return (cvPrefs && cvPrefs.llm) || {}; }
+function buildEditorLlm() {
+  const c = llmCfg();
+  const fmt = c.format === 'claude' ? 'claude' : 'openai';
+  const ph = LLM_PRESETS[fmt];
+  const po = ['openai', 'claude'].map(function (f) { return '<option value="' + f + '"' + (fmt === f ? ' selected' : '') + '>' + t(f === 'openai' ? 'editor.llmProviderOpenai' : 'editor.llmProviderClaude') + '</option>'; }).join('');
+  return '<div class="editor-section editor-section-llm"><h3>' + t('editor.llmTitle') + '</h3>' +
+    '<div class="editor-field"><label>' + t('editor.llmProvider') + '</label><select id="llmProvider">' + po + '</select></div>' +
+    '<div class="editor-field"><label>' + t('editor.llmBaseUrl') + '</label><input type="text" id="llmBaseUrl" value="' + esc(c.baseURL || '') + '" placeholder="' + esc(ph.baseURL) + '"></div>' +
+    '<div class="editor-field"><label>' + t('editor.llmModel') + '</label><input type="text" id="llmModel" value="' + esc(c.model || '') + '" placeholder="' + esc(ph.model) + '"></div>' +
+    '<div class="editor-field"><label>' + t('editor.llmKey') + '</label><input type="password" id="llmApiKey" value="' + esc(c.apiKey || '') + '" autocomplete="off">' +
+    '<p class="prefs-hint">' + t('editor.llmKeyHint') + '</p></div>' +
+    '<div class="llm-actions"><button type="button" class="editor-btn" id="llmGlossaryBtn">' + t('editor.llmGlossary') + '</button>' +
+    '<button type="button" class="editor-btn primary" id="llmTranslateBtn">' + t('editor.llmTranslate') + '</button></div></div>';
+}
+// ponytail: 空值省略 — 四项全空且 format 是默认 openai 时 llm 整个置 null (与 loadPrefs 归一对称).
+function collectLlmConfig() {
+  const g = function (id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  const fmt = g('llmProvider') === 'claude' ? 'claude' : 'openai';
+  const cfg = { format: fmt };
+  if (g('llmBaseUrl')) cfg.baseURL = g('llmBaseUrl');
+  if (g('llmModel')) cfg.model = g('llmModel');
+  if (g('llmApiKey')) cfg.apiKey = g('llmApiKey'); // ponytail: apiKey 不过 trim 外的任何处理, 原样存本机.
+  if (Object.keys(cfg).length === 1 && fmt === 'openai') cvPrefs.llm = null; else cvPrefs.llm = cfg;
+  savePrefs();
+}
+function bindI18nPrefEvents() {
+  const ul = document.getElementById('prefUiLang');
+  // ponytail: 界面语言切换 — chrome 走 applyUiI18n 重扫 data-i18n, 编辑器动态内容必须重建表单才换 label;
+  // renderCv 不需要重跑 (内容语言没变), 但 buildEditorForm 会触发 liveSync 链路外重建, 这里手动补一次版本切换器刷新.
+  if (ul) ul.addEventListener('change', function () { cvPrefs.uiLang = ul.value === 'en' ? 'en' : 'zh'; savePrefs(); applyUiI18n(); buildEditorForm(); });
+  ['llmProvider', 'llmBaseUrl', 'llmModel', 'llmApiKey'].forEach(function (id) {
+    const el = document.getElementById(id); if (!el) return;
+    el.addEventListener('change', function () {
+      // ponytail: 换 provider 时, baseURL/model 若为空或仍是另一家默认值则跟随换新预设, 用户手改过的保留.
+      if (id === 'llmProvider') {
+        const p = LLM_PRESETS[el.value === 'claude' ? 'claude' : 'openai'];
+        ['llmBaseUrl', 'llmModel'].forEach(function (fid) {
+          const f = document.getElementById(fid); if (!f) return;
+          const known = Object.keys(LLM_PRESETS).map(function (k) { return LLM_PRESETS[k][fid === 'llmBaseUrl' ? 'baseURL' : 'model']; });
+          if (!f.value.trim() || known.indexOf(f.value.trim()) >= 0) f.value = p[fid === 'llmBaseUrl' ? 'baseURL' : 'model'];
+        });
+      }
+      collectLlmConfig();
+    });
+  });
+  const gb = document.getElementById('llmGlossaryBtn'); if (gb) gb.addEventListener('click', openGlossaryPanel);
+  const tb2 = document.getElementById('llmTranslateBtn'); if (tb2) tb2.addEventListener('click', startEnTranslation);
+}
+// ponytail: LLM 管线钩子 — 实现在 site/js/llm.js (llmStartTranslation/llmOpenGlossaryPanel), 按钮 id 与函数名即接口.
+function startEnTranslation() { llmStartTranslation(); }
+function openGlossaryPanel() { llmOpenGlossaryPanel(); }
 
 // ponytail: 头部显示开关 — 可切的是「头部会渲染的字段」全集 (含 expectJobs 派生块和头像).
 // 状态存 prefs.profileHidden (视图层), 不进 profile 数据, 不影响导出/平台填充.
@@ -152,10 +217,10 @@ function applyShapeToCropFrame() {
 function openAvatarCrop(url) {
   const m = document.getElementById('avatarCropModal'); if (!m) return;
   const probe = new Image();
-  probe.onerror = function () { showToast('头像图片加载失败，无法调整', 'info'); };
+  probe.onerror = function () { showToast(t('toast.avatarLoadFail'), 'info'); };
   probe.onload = function () {
     const nat = probe.naturalWidth / probe.naturalHeight, saved = cvPrefs.avatarCrop;
-    if (!(nat > 0) || !isFinite(nat)) { showToast('头像图片尺寸异常，无法调整', 'info'); return; } // ponytail: 无固有尺寸的 SVG 会报 0/0.
+    if (!(nat > 0) || !isFinite(nat)) { showToast(t('toast.avatarSizeBad'), 'info'); return; } // ponytail: 无固有尺寸的 SVG 会报 0/0.
     // ponytail: 旧裁剪按 CROP_FW 等比缩放重放; 1:1 形状的锁框在 applyShapeToCropFrame 统一做.
     const fw = CROP_FW;
     const fh = saved ? Math.round(saved.fh * fw / saved.fw) : (avatarShapeIsSquare() ? fw : 364);
@@ -175,19 +240,20 @@ function openAvatarCrop(url) {
 
 // ponytail: 教育背景显隐 — 抄 profileHidden 同模式, 存 prefs.eduHidden (视图层), 数据/导出不动.
 function buildEduToggles() {
-  return '<div class="editor-field"><label>字段显示</label><div class="vis-toggles">' +
-    '<label class="vis-toggle"><input type="checkbox" data-edu-vis="degreeType"' + (isEduShown('degreeType') ? ' checked' : '') + '>学制 (全日制等)</label>' +
-    '<label class="vis-toggle"><input type="checkbox" data-edu-vis="isUnified"' + (isEduShown('isUnified') ? ' checked' : '') + '>统招</label>' +
-    '</div><p class="vis-hint">只控制预览显示, 数据与导出照常; 全日制 + 统招时合并显示为 (全日制统招)</p></div>';
+  return '<div class="editor-field"><label>' + t('editor.eduVisTitle') + '</label><div class="vis-toggles">' +
+    '<label class="vis-toggle"><input type="checkbox" data-edu-vis="degreeType"' + (isEduShown('degreeType') ? ' checked' : '') + '>' + t('editor.eduVisDegree') + '</label>' +
+    '<label class="vis-toggle"><input type="checkbox" data-edu-vis="isUnified"' + (isEduShown('isUnified') ? ' checked' : '') + '>' + t('editor.eduVisUnified') + '</label>' +
+    '</div><p class="vis-hint">' + t('editor.eduVisHint') + '</p></div>';
 }
 
-const HEADER_TOGGLES = [['title', '岗位'], ['workYears', '工作经验'], ['phone', '电话'], ['email', '邮箱'], ['nativePlace', '籍贯'], ['jobStatus', '求职状态'], ['github', 'GitHub'], ['wechat', '微信'], ['expectJobs', '期望职位/薪资/城市'], ['expectIndustry', '期望行业']];
+// ponytail: 第二位是 i18n key (null = 不翻, 如 GitHub); wechat 用 editor.tglWechat (微信) 而非 field.wechat (微信号) — 文案本就不同.
+const HEADER_TOGGLES = [['title', 'field.title'], ['workYears', 'field.workYears'], ['phone', 'field.phone'], ['email', 'field.email'], ['nativePlace', 'field.nativePlace'], ['jobStatus', 'field.jobStatus'], ['github', null], ['wechat', 'editor.tglWechat'], ['expectJobs', 'editor.tglExpectJobs'], ['expectIndustry', 'field.expectIndustry']];
 
 // ponytail: 版式预设 — 只是 ⚙ 开关组合的一键套餐, 派生不存储: 当前开关值全匹配才点亮,
 // 改任何细节后两个预设都不亮 (= 自定义), 零状态同步问题.
 const HEADER_PRESETS = [
-  ['modern', '分层胶囊', { showAvatar: true, nameAlign: 'left', essentialIcons: true, plainText: false }],
-  ['plain', '纯文本居中', { showAvatar: false, nameAlign: 'center', essentialIcons: false, plainText: true }]
+  ['modern', 'editor.presetModern', { showAvatar: true, nameAlign: 'left', essentialIcons: true, plainText: false }],
+  ['plain', 'editor.presetPlain', { showAvatar: false, nameAlign: 'center', essentialIcons: false, plainText: true }]
 ];
 
 // ponytail: 样式 radio 行 — label + 两/三选, name 带 pref. 前缀 (不匹配 collectFormData 白名单, 物理安全).
@@ -197,52 +263,52 @@ function styleRadioRow(label, pref, opts) {
 }
 
 function buildVisToggles() {
-  return '<div class="editor-field"><label>版式预设</label><div class="vis-toggles">' +
+  return '<div class="editor-field"><label>' + t('editor.presetTitle') + '</label><div class="vis-toggles">' +
     HEADER_PRESETS.map(function (pr) {
       const on = Object.keys(pr[2]).every(function (k) { return cvPrefs[k] === pr[2][k]; });
-      return '<label class="vis-toggle"><input type="radio" name="headerPreset" data-vis-preset="' + pr[0] + '"' + (on ? ' checked' : '') + '>' + pr[1] + '</label>';
+      return '<label class="vis-toggle"><input type="radio" name="headerPreset" data-vis-preset="' + pr[0] + '"' + (on ? ' checked' : '') + '>' + t(pr[1]) + '</label>';
     }).join('') +
-    '</div><p class="vis-hint">预设只是初始值, 下面的细节开关都可再调</p></div>' +
-    '<div class="editor-field"><label>头部显示</label><div class="vis-toggles">' +
-    HEADER_TOGGLES.map(function (t) { return '<label class="vis-toggle"><input type="checkbox" data-vis="' + t[0] + '"' + (isProfileShown(t[0]) ? ' checked' : '') + '>' + t[1] + '</label>'; }).join('') +
-    '<label class="vis-toggle"><input type="checkbox" data-vis-avatar' + (cvPrefs.showAvatar !== false ? ' checked' : '') + '>头像</label>' +
-    '</div><p class="vis-hint">只控制预览显示, 不影响数据与导出; 空字段本来就不显示</p></div>' +
-    '<div class="editor-field"><label>细节样式</label>' +
-    '<div class="vis-toggles"><span class="vis-hint">必备行布局</span>' +
-    '<label class="vis-toggle"><input type="radio" name="essentialLayout" data-vis-layout="flow"' + (cvPrefs.essentialLayout !== 'grid' ? ' checked' : '') + '>自动换行</label>' +
-    '<label class="vis-toggle"><input type="radio" name="essentialLayout" data-vis-layout="grid"' + (cvPrefs.essentialLayout === 'grid' ? ' checked' : '') + '>表格对齐</label>' +
+    '</div><p class="vis-hint">' + t('editor.presetHint') + '</p></div>' +
+    '<div class="editor-field"><label>' + t('editor.headerVis') + '</label><div class="vis-toggles">' +
+    HEADER_TOGGLES.map(function (tg) { return '<label class="vis-toggle"><input type="checkbox" data-vis="' + tg[0] + '"' + (isProfileShown(tg[0]) ? ' checked' : '') + '>' + (tg[1] ? t(tg[1]) : 'GitHub') + '</label>'; }).join('') +
+    '<label class="vis-toggle"><input type="checkbox" data-vis-avatar' + (cvPrefs.showAvatar !== false ? ' checked' : '') + '>' + t('editor.tglAvatar') + '</label>' +
+    '</div><p class="vis-hint">' + t('editor.headerVisHint') + '</p></div>' +
+    '<div class="editor-field"><label>' + t('editor.detailStyle') + '</label>' +
+    '<div class="vis-toggles"><span class="vis-hint">' + t('editor.essentialLayout') + '</span>' +
+    '<label class="vis-toggle"><input type="radio" name="essentialLayout" data-vis-layout="flow"' + (cvPrefs.essentialLayout !== 'grid' ? ' checked' : '') + '>' + t('editor.layoutFlow') + '</label>' +
+    '<label class="vis-toggle"><input type="radio" name="essentialLayout" data-vis-layout="grid"' + (cvPrefs.essentialLayout === 'grid' ? ' checked' : '') + '>' + t('editor.layoutGrid') + '</label>' +
     '</div>' +
-    styleRadioRow('姓名对齐', 'nameAlign', [['left', '左对齐'], ['center', '居中']]) +
-    styleRadioRow('胶囊密度', 'pillDensity', [['compact', '紧凑'], ['loose', '宽松']]) +
-    '<div class="vis-toggles"><span class="vis-hint">其它</span>' +
-    '<label class="vis-toggle"><input type="checkbox" data-vis-plain' + (cvPrefs.plainText === true ? ' checked' : '') + '>纯文本 (| 分隔)</label>' +
-    '<label class="vis-toggle"><input type="checkbox" data-vis-icons' + (cvPrefs.essentialIcons !== false ? ' checked' : '') + '>必备行图标</label>' +
-    '<label class="vis-toggle"><input type="checkbox" data-vis-rule' + (cvPrefs.headerRule === true ? ' checked' : '') + '>头部分隔线</label>' +
+    styleRadioRow(t('editor.nameAlign'), 'nameAlign', [['left', t('editor.alignLeft')], ['center', t('editor.alignCenter')]]) +
+    styleRadioRow(t('editor.pillDensity'), 'pillDensity', [['compact', t('editor.densityCompact')], ['loose', t('editor.densityLoose')]]) +
+    '<div class="vis-toggles"><span class="vis-hint">' + t('editor.misc') + '</span>' +
+    '<label class="vis-toggle"><input type="checkbox" data-vis-plain' + (cvPrefs.plainText === true ? ' checked' : '') + '>' + t('editor.plainText') + '</label>' +
+    '<label class="vis-toggle"><input type="checkbox" data-vis-icons' + (cvPrefs.essentialIcons !== false ? ' checked' : '') + '>' + t('editor.essentialIcons') + '</label>' +
+    '<label class="vis-toggle"><input type="checkbox" data-vis-rule' + (cvPrefs.headerRule === true ? ' checked' : '') + '>' + t('editor.headerRule') + '</label>' +
     '</div></div>';
 }
 
 function buildProfileFields(profile) {
-  const name = profile && profile.name ? profile.name : '';
   const av = profile && profile.avatar ? profile.avatar : '';
-  const localAvatar = av ? av : loadAvatar(name);
-  const hasLocalAvatar = !!loadAvatar(name);
+  const localAvatar = av ? av : loadAvatar(); // ponytail: 头像槽已绑版本 id (data.js avatarKey), 不再按姓名查.
+  const hasLocalAvatar = !!loadAvatar();
   // ponytail: 隐藏字段 (currentSalary 等) 不在 PROFILE_FIELDS 里出现, 用户手写 JSON 才能填. cv-autofill 引擎读 schema.json 知道存在.
   // ponytail: 头部显示开关组已挪进 ⚙ 样式弹窗 (openStyleModal + buildVisToggles), 编辑区只留数据字段.
   let hh = '';
-  hh += '<div class="editor-field editor-field-avatar"><label>头像</label><div class="avatar-upload"><div class="avatar-preview" id="avatarPreview" title="点击调整裁剪" style="' + (localAvatar ? "background-image: url('" + esc(localAvatar) + "')" : '') + '"></div><div class="avatar-upload-inputs"><input type="file" id="avatarFileInput" accept="image/*">' + (hasLocalAvatar ? '<button type="button" class="editor-btn" id="clearAvatarBtn" style="font-size:12px;padding:4px 8px">清除头像</button>' : '') + '<input type="text" name="profile.avatar" value="' + esc(av) + '" placeholder="留空则使用浏览器本地头像"><p style="font-size:11px;color:var(--text-soft);margin:0">选择图片后自动转为 base64 存入浏览器本地，导出 JSON/Markdown 时不含头像；点击左侧图片可拖拽调整裁剪</p></div></div>'; // ponytail: hint 必须在 inputs 列内 — 放 .avatar-upload 直接子级会变成 flex 行第三项挤扁输入列.
-  hh += PROFILE_FIELDS.filter(function (f) { return !f.custom; }).map(function (f) { return '<div class="editor-field"><label>' + f.l + '</label>' + renderProfileFieldInput(f, profile) + '</div>'; }).join('');
+  hh += '<div class="editor-field editor-field-avatar"><label>' + t('field.avatar') + '</label><div class="avatar-upload"><div class="avatar-preview" id="avatarPreview" title="' + t('editor.avatarCropTip') + '" style="' + (localAvatar ? "background-image: url('" + esc(localAvatar) + "')" : '') + '"></div><div class="avatar-upload-inputs"><input type="file" id="avatarFileInput" accept="image/*">' + (hasLocalAvatar ? '<button type="button" class="editor-btn" id="clearAvatarBtn" style="font-size:12px;padding:4px 8px">' + t('editor.clearAvatar') + '</button>' : '') + '<input type="text" name="profile.avatar" value="' + esc(av) + '" placeholder="' + t('editor.avatarUrlPh') + '"><p style="font-size:11px;color:var(--text-soft);margin:0">' + t('editor.avatarHint') + '</p></div></div>'; // ponytail: hint 必须在 inputs 列内 — 放 .avatar-upload 直接子级会变成 flex 行第三项挤扁输入列.
+  hh += PROFILE_FIELDS.filter(function (f) { return !f.custom; }).map(function (f) { return '<div class="editor-field"><label>' + esc(f.lk ? t(f.lk) : f.l) + '</label>' + renderProfileFieldInput(f, profile) + '</div>'; }).join('');
   // ponytail: expectJobs 单对象 (schema v2 去掉 wrap1 数组包装), 编辑器拍平.
   // 2026-08: expectSalary/expectCities 独立字段已删, 头部展示从 expectJobs 派生 (renderer.js renderHeaderExtra).
   const ej = (profile && profile.expectJobs) || {};
   const ejs = ej.salary || {};
-  hh += '<div class="editor-field"><label>期望职位</label><div class="expect-salary-row">' +
-    '<input type="text" name="expectJobs.title" value="' + esc(ej.title || '') + '" placeholder="职位名">' +
-    '<select name="expectJobs.jobType">' + ['', '全职', '兼职', '实习'].map(function (o) { return '<option value="' + o + '"' + ((ej.jobType || '') === o ? ' selected' : '') + '>' + (o || '工作性质') + '</option>'; }).join('') + '</select>' +
-    '<input type="number" name="expectJobs.salaryLow" value="' + esc(ejs.low !== undefined ? ejs.low : '') + '" placeholder="薪资下限 K" min="0">' +
+  hh += '<div class="editor-field"><label>' + t('editor.expectTitle') + '</label><div class="expect-salary-row">' +
+    '<input type="text" name="expectJobs.title" value="' + esc(ej.title || '') + '" placeholder="' + t('editor.expectTitlePh') + '">' +
+    // ponytail: jobType 选项值是中文数据 (平台词汇表), 显示按内容语言 (jobTypeLabel), value 不动.
+    '<select name="expectJobs.jobType">' + ['', '全职', '兼职', '实习'].map(function (o) { return '<option value="' + o + '"' + ((ej.jobType || '') === o ? ' selected' : '') + '>' + (o ? esc(jobTypeLabel(o)) : t('editor.jobTypePh')) + '</option>'; }).join('') + '</select>' +
+    '<input type="number" name="expectJobs.salaryLow" value="' + esc(ejs.low !== undefined ? ejs.low : '') + '" placeholder="' + t('editor.salaryLowPh') + '" min="0">' +
     '<span> - </span>' +
-    '<input type="number" name="expectJobs.salaryHigh" value="' + esc(ejs.high !== undefined ? ejs.high : '') + '" placeholder="上限 K" min="0">' +
+    '<input type="number" name="expectJobs.salaryHigh" value="' + esc(ejs.high !== undefined ? ejs.high : '') + '" placeholder="' + t('editor.salaryHighPh') + '" min="0">' +
     '</div></div>';
-  hh += '<div class="editor-field"><label>期望城市 (每行一条)</label><textarea name="expectJobs.cities">' + esc((Array.isArray(ej.cities) ? ej.cities.join('\n') : '') || '') + '</textarea></div>';
+  hh += '<div class="editor-field"><label>' + t('editor.expectCities') + '</label><textarea name="expectJobs.cities">' + esc((Array.isArray(ej.cities) ? ej.cities.join('\n') : '') || '') + '</textarea></div>';
   return hh;
 }
 
@@ -257,9 +323,9 @@ function renderProfileFieldInput(f, profile) {
   }
   if (f.t === 'textarea') {
     const dv = f.a && Array.isArray(v) ? v.join('\n') : v;
-    return '<textarea name="profile.' + f.n + '"' + (f.p ? ' placeholder="' + f.p + '"' : '') + '>' + esc(dv || '') + '</textarea>';
+    return '<textarea name="profile.' + f.n + '"' + (f.p ? ' placeholder="' + esc(f.pk ? t(f.pk) : f.p) + '"' : '') + '>' + esc(dv || '') + '</textarea>';
   }
-  return '<input type="' + (f.t === 'date' ? 'date' : 'text') + '" name="profile.' + f.n + '" value="' + esc(v || '') + '"' + (f.p ? ' placeholder="' + f.p + '"' : '') + '>';
+  return '<input type="' + (f.t === 'date' ? 'date' : 'text') + '" name="profile.' + f.n + '" value="' + esc(v || '') + '"' + (f.p ? ' placeholder="' + esc(f.pk ? t(f.pk) : f.p) + '"' : '') + '>';
 }
 
 // ponytail: 复合字段通用收集器 — 按 PROFILE_COMPOSITES 声明读 input (名字 = "复合名.后缀"),
@@ -357,7 +423,7 @@ function liveSyncPreview() {
     if (focused && focused.matches && focused.matches('input, textarea, select')) scrollPreviewToSection(focused);
   }, 50);
 }
-function scrollPreviewToSection(input) { if (!input || !input.closest) return; const section = input.closest('.editor-section'); if (!section) return; if (section.classList.contains('editor-section-prefs')) return; let el = null; const itemMatch = (input.name || '').match(/^item\.(\d+)\.(\d+)\./); if (itemMatch) { const items = document.querySelectorAll('.resume-pages .resume-section[data-section-index="' + itemMatch[1] + '"] [data-render-list] > *'); el = items[parseInt(itemMatch[2], 10)] || null; } else { const dataIdx = section.dataset.sectionIndex; if (dataIdx !== undefined) el = document.querySelector('.resume-pages .resume-section[data-section-index="' + dataIdx + '"]'); else { const h3 = section.querySelector('h3'); if (h3 && h3.textContent.trim() === '个人信息') el = document.querySelector('.resume-pages .resume-header'); } } if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('preview-highlight'); void el.offsetWidth; el.classList.add('preview-highlight'); }
+function scrollPreviewToSection(input) { if (!input || !input.closest) return; const section = input.closest('.editor-section'); if (!section) return; if (section.classList.contains('editor-section-prefs')) return; let el = null; const itemMatch = (input.name || '').match(/^item\.(\d+)\.(\d+)\./); if (itemMatch) { const items = document.querySelectorAll('.resume-pages .resume-section[data-section-index="' + itemMatch[1] + '"] [data-render-list] > *'); el = items[parseInt(itemMatch[2], 10)] || null; } else { const dataIdx = section.dataset.sectionIndex; if (dataIdx !== undefined) el = document.querySelector('.resume-pages .resume-section[data-section-index="' + dataIdx + '"]'); else { if (section.querySelector('[data-profile-heading]')) el = document.querySelector('.resume-pages .resume-header'); } } if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('preview-highlight'); void el.offsetWidth; el.classList.add('preview-highlight'); }
 
 function openEditor() { const ep = document.getElementById('editorPanel'), mb = document.getElementById('menuBtn'); if (!ep) return; ep.hidden = false; ep.classList.add('is-open'); if (mb) mb.textContent = '×'; buildEditorForm(); updateStageSize(); }
 function closeEditor() { const ep = document.getElementById('editorPanel'), mb = document.getElementById('menuBtn'); if (!ep) return; ep.classList.remove('is-open'); ep.hidden = true; if (mb) mb.textContent = '☰'; renderCv(); syncResumeLayout(); updateStageSize(); }
@@ -365,13 +431,14 @@ function toggleEditor() { const ep = document.getElementById('editorPanel'); if 
 function closeAllDropdowns() { document.querySelectorAll('.dropdown.open').forEach(function (d) { d.classList.remove('open'); }); const m = document.getElementById('addSectionMenu'); if (m) m.hidden = true; }
 
 function moveSection(idx, dir) { collectFormData(); const ni = idx + dir; if (ni < 0 || ni >= cvData.sections.length) return; const t = cvData.sections[idx]; cvData.sections[idx] = cvData.sections[ni]; cvData.sections[ni] = t; saveCvData(); buildEditorForm(); }
-function removeSection(idx) { collectFormData(); if (!confirm('确定要删除此模块吗？')) return; cvData.sections.splice(idx, 1); saveCvData(); buildEditorForm(); }
+function removeSection(idx) { collectFormData(); if (!confirm(t('confirm.removeSection'))) return; cvData.sections.splice(idx, 1); saveCvData(); buildEditorForm(); }
 function addItem(idx) { collectFormData(); const s = cvData.sections[idx]; if (!s) return; if (!s.items) s.items = []; s.items.push(getDefaultItem(s.type)); saveCvData(); buildEditorForm(); }
-function removeItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if (!s || !s.items) return; if (!confirm('确定要移除该项吗？')) return; s.items.splice(ii, 1); saveCvData(); buildEditorForm(); }
+function removeItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if (!s || !s.items) return; if (!confirm(t('confirm.removeItem'))) return; s.items.splice(ii, 1); saveCvData(); buildEditorForm(); }
 function moveItem(si, ii, dir) { collectFormData(); const items = (cvData.sections[si] || {}).items; if (!items) return; const ni = ii + dir; if (ni < 0 || ni >= items.length) return; const t = items[ii]; items[ii] = items[ni]; items[ni] = t; saveCvData(); buildEditorForm(); }
 function copyItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if (!s || !s.items) return; const clone = JSON.parse(JSON.stringify(s.items[ii])); s.items.splice(ii + 1, 0, clone); saveCvData(); buildEditorForm(); }
 
-function getDefaultSection(type) { let cfg = SECTION_CONFIG[type]; if (!cfg) cfg = SECTION_CONFIG.experience; if (cfg.defaultSection) return cfg.defaultSection(); return { type: type, title: cfg.label, items: [JSON.parse(JSON.stringify(cfg.defaultItem))] }; }
+// ponytail: 新建模块不回填默认中文 title (design-i18n-audit §4.2) — title 空即缺省, 渲染/编辑器按内容语言出 module.*.
+function getDefaultSection(type) { let cfg = SECTION_CONFIG[type]; if (!cfg) cfg = SECTION_CONFIG.experience; if (cfg.defaultSection) return cfg.defaultSection(); return { type: type, items: [JSON.parse(JSON.stringify(cfg.defaultItem))] }; }
 function getDefaultItem(type) { const cfg = SECTION_CONFIG[type]; return cfg && cfg.defaultItem ? JSON.parse(JSON.stringify(cfg.defaultItem)) : {}; }
 
 /* ponytail: 拖拽排序 — HTML5 DnD, 只有手柄 .drag-handle draggable, 事件走 document 委托 (innerHTML 重建不掉绑定).
@@ -447,19 +514,19 @@ function bindEditorEvents() {
       else if (a === 'export-png') { exportPng(); return; }
       else if (a === 'restore-backup') { restoreBackup(); return; }
       else if (a === 'copy-errors') { copyErrorReport(); return; }
-      else if (a === 'reset-data') { if (confirm('重置将清空当前简历并恢复初始数据（当前数据会自动备份）。继续？')) { backupCvData('pre-reset'); resetCvData(); } return; }
+      else if (a === 'reset-data') { if (confirm(t('confirm.resetData'))) { backupCvData('pre-reset'); resetCvData(); } return; }
     }
     const aib = ev.target.closest('[data-add-item]'); if (aib) { addItem(parseInt(aib.dataset.addItem, 10)); return; }
     const rib = ev.target.closest('.editor-item-remove'); if (rib) { removeItem(parseInt(rib.dataset.sectionIndex, 10), parseInt(rib.dataset.itemIndex, 10)); return; }
     if (ev.target.closest('#addSectionBtn')) return;
     if (ev.target.closest('[data-add-type]')) return;
     if (ev.target.closest('[data-dropdown]')) { ev.stopPropagation(); const dd = ev.target.closest('[data-dropdown]'); const p = dd.closest('.dropdown'); const wo = p && p.classList.contains('open'); closeAllDropdowns(); if (p && !wo) p.classList.add('open'); return; }
-    const smb = ev.target.closest('[data-style-modal]'); if (smb) { if (smb.dataset.styleModal === 'education') openStyleModal('教育背景样式', buildEduToggles()); else openStyleModal('个人信息样式', buildVisToggles()); return; }
+    const smb = ev.target.closest('[data-style-modal]'); if (smb) { if (smb.dataset.styleModal === 'education') openStyleModal(t('editor.eduStyleTitle'), buildEduToggles()); else openStyleModal(t('editor.profileStyleTitle'), buildVisToggles()); return; }
     // ponytail: 关闭约定单源 — 两个弹窗都挂 data-modal-close, 两个都关 (hidden 幂等).
     if (ev.target.closest('[data-modal-close]')) { closeStyleModal(); closeAvatarCrop(); return; }
     // ponytail: 头像裁剪 — 点编辑器头像预览开弹窗; 弹窗内按钮全在这里委托.
     const apv = ev.target.closest('.avatar-preview');
-    if (apv) { const p = (cvData && cvData.profile) || {}; const url = p.avatar || loadAvatar(p.name || 'default'); if (!url) { showToast('先上传头像', 'info'); return; } openAvatarCrop(url); return; }
+    if (apv) { const p = (cvData && cvData.profile) || {}; const url = p.avatar || loadAvatar(); if (!url) { showToast(t('toast.noAvatar'), 'info'); return; } openAvatarCrop(url); return; }
     const crb = ev.target.closest('[data-crop-ratio]');
     if (crb && cropState) { const pt = crb.dataset.cropRatio.split(':'); cropState.fh = Math.round(cropState.fw * parseInt(pt[1], 10) / parseInt(pt[0], 10)); document.getElementById('cropFH').value = cropState.fh; syncCropFrame(); return; }
     if (ev.target.closest('#cropSaveBtn')) { if (cropState) { cvPrefs.avatarCrop = { ox: Math.round(cropState.ox), oy: Math.round(cropState.oy), iw: Math.round(cropState.iw), ih: Math.round(cropState.ih), fw: cropState.fw, fh: cropState.fh }; savePrefs(); applyPrefs(); } closeAvatarCrop(); return; }
@@ -555,8 +622,7 @@ function bindEditorEvents() {
       const r = new FileReader();
       r.onload = function (e) {
         const base64 = e.target.result;
-        const name = (cvData && cvData.profile && cvData.profile.name) || 'default';
-        saveAvatar(name, base64);
+        saveAvatar(base64); // ponytail: 单参 — 头像槽绑版本 id, saveAvatar 两参兼容分支已随本任务清掉.
         // ponytail: 换了图旧裁剪无意义, 清掉回落 cover.
         resetAvatarCrop();
         const pv = document.getElementById('avatarPreview');
@@ -573,8 +639,7 @@ function bindEditorEvents() {
   });
   document.addEventListener('click', function (ev) {
     if (ev.target.closest('#clearAvatarBtn')) {
-      const name = (cvData && cvData.profile && cvData.profile.name) || 'default';
-      clearAvatar(name);
+      clearAvatar();
       resetAvatarCrop(); // ponytail: 同上传路径 — 图没了裁剪也没意义.
       const ai = document.querySelector('input[name="profile.avatar"]');
       if (ai) ai.value = '';
