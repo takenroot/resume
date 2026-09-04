@@ -215,7 +215,7 @@ function buildVersionSwitcher() {
   if (zb) zb.classList.toggle('is-active', act.lang !== 'en');
   if (eb) {
     eb.classList.toggle('is-active', act.lang === 'en');
-    // ponytail: EN 槽位不存在时按钮变「生成英文版」占位 — 真正翻译管线下一阶段接线, 本期点击走 requestEnGeneration stub.
+    // ponytail: EN 槽位不存在时按钮变「生成英文版」占位 — 点击走 requestEnGeneration 引导到编辑器 AI 翻译面板 (管线已接线 llm.js).
     eb.classList.toggle('is-placeholder', !hasEn);
     eb.textContent = hasEn ? 'EN' : t('version.genEn');
   }
@@ -229,6 +229,7 @@ function bindVersionSwitcher(bar) {
     setActiveVersion(ev.target.value, activeLang());
   });
   bar.addEventListener('click', function (ev) {
+    if (ev.target.closest('#versionManageBtn')) { openVersionManager(); return; }
     const b = ev.target.closest('[data-lang]'); if (!b) return;
     const act = getActive(); if (!act.id) return;
     const lang = b.dataset.lang;
@@ -247,13 +248,59 @@ function maybeOfferEnProfileTrim(versionId) {
   if (!cvPrefs) return;
   if (!cvPrefs.enTrimOffered || typeof cvPrefs.enTrimOffered !== 'object' || Array.isArray(cvPrefs.enTrimOffered)) cvPrefs.enTrimOffered = {};
   if (cvPrefs.enTrimOffered[versionId]) return;
-  cvPrefs.enTrimOffered[versionId] = true; savePrefs();
+  // ponytail: 标记只在 confirm 通过后落 (review#11) — 点取消不写, 下次切 en 还会再问.
   if (!confirm(t('confirm.enTrim'))) return;
+  cvPrefs.enTrimOffered[versionId] = true; savePrefs();
   ['nativePlace', 'birthDate'].forEach(function (k) { if (cvPrefs.profileHidden.indexOf(k) < 0) cvPrefs.profileHidden.push(k); });
   cvPrefs.showAvatar = false;
   savePrefs(); applyPrefs();
   showToast(t('toast.enTrimDone'), 'success', 4000);
 }
+/* ---- 版本管理面板 (review major#1) — 版本栏 ⚙ 打开, 复用 styleModal 骨架.
+   操作全走 data.js 存储层 (createVersion/renameVersion/deleteVersion/duplicateVersion),
+   删除确认/最后一个拒绝/quota 回滚都在存储层; 这里只收集意图 + 操作后重建面板与切换器. ---- */
+function buildVersionManagerHtml() {
+  const idx = loadVersionIndex(), act = getActive();
+  const rows = idx.map(function (v) {
+    return '<div class="vm-row" data-vm-id="' + esc(v.id) + '">'
+      + '<span class="vm-name">' + esc(v.name) + (v.id === act.id ? ' ●' : '') + '</span>'
+      + '<div class="vm-actions">'
+      + '<button type="button" class="editor-btn vm-btn" data-vm-op="rename">' + esc(t('version.rename')) + '</button>'
+      + '<button type="button" class="editor-btn vm-btn" data-vm-op="dup">' + esc(t('version.duplicate')) + '</button>'
+      + '<button type="button" class="editor-btn vm-btn" data-vm-op="del"' + (idx.length <= 1 ? ' disabled' : '') + '>' + esc(t('version.delete')) + '</button>'
+      + '</div></div>';
+  }).join('');
+  return '<p class="prefs-hint">' + esc(t('version.managerHint')) + '</p>'
+    + '<div id="vmRows">' + rows + '</div>'
+    + '<div class="llm-actions"><input type="text" id="vmNewName" maxlength="40" placeholder="' + esc(t('version.newPlaceholder')) + '">'
+    + '<button type="button" class="editor-btn primary" id="vmNewBtn">' + esc(t('version.create')) + '</button></div>';
+}
+function openVersionManager() {
+  openStyleModal(t('version.managerTitle'), buildVersionManagerHtml());
+  const body = document.getElementById('styleModalBody');
+  if (!body) return;
+  // ponytail: onclick 赋值而非 addEventListener (同术语表面板) — styleModalBody 是共享静态元素, 每次开弹窗累加监听会重复触发.
+  body.onclick = function (ev) {
+    if (ev.target.closest('#vmNewBtn')) {
+      const inp = document.getElementById('vmNewName');
+      // createVersion 内部 setActiveVersion 全链路刷新 (含切换器); 面板重建行列表.
+      if (createVersion(inp ? inp.value : '')) openVersionManager();
+      return;
+    }
+    const opBtn = ev.target.closest('[data-vm-op]'); if (!opBtn || opBtn.disabled) return;
+    const row = ev.target.closest('.vm-row'); if (!row) return;
+    const vid = row.dataset.vmId, op = opBtn.dataset.vmOp;
+    if (op === 'rename') {
+      const v = findVersion(vid);
+      const nn = window.prompt(t('version.renamePrompt'), v ? v.name : '');
+      if (nn !== null && renameVersion(vid, nn)) { renderCv(); openVersionManager(); }
+      return;
+    }
+    if (op === 'dup') { if (duplicateVersion(vid)) openVersionManager(); return; }
+    if (op === 'del') { if (deleteVersion(vid)) { renderCv(); openVersionManager(); } }
+  };
+}
+
 // ponytail: LLM 管线入口 — EN 槽位不存在时的占位动作: 打开编辑器并滚动到「AI 翻译」面板引导配置.
 function requestEnGeneration() {
   openEditor();

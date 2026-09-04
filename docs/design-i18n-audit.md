@@ -232,7 +232,7 @@
 
 个人信息 md.profile · 姓名 md.name · 岗位 md.title · 工作经验 md.workYears · 籍贯 md.nativePlace · 求职状态 md.jobStatus · 基本信息 md.basicInfo · 电话 md.phone · 邮箱 md.email (GitHub 不翻)
 
-> markdown.js L4 FIELD_ALIAS / L8 SM 是**导入侧**中文别名表, 维持中文 (中文 md 导入是唯一历史路径); 英文别名可后补, 不在本期.
+> markdown.js FIELD_ALIAS / 章节表是**导入侧**别名表: 中文别名为历史路径维持不变; 英文别名 round1 已从 I18N.en 落地 (mdSectionMap/mdFieldAlias, en md 导出可回导).
 
 ---
 
@@ -346,7 +346,7 @@ function fmtDateRange(start, end, lang) {
 \`\`\`
 
 - **签名加可选 lang 第三参, 默认 contentLang()** — 现有 20+ 调用点零改动; 测试可显式传 'en' 断言.
-- parseDateRange 导入侧不动 (仍只认中文「至今」+ 数字格式); 若未来要导英文 md, 另加 'Present'/'–' 容错 (属技术债 c 的 Markdown 容错增强范畴).
+- ponytail 落地状态 (round1 major#3 修复): en md 导出已全程 ct(), parseDateRange/parseDateSingle 已加英文月格式容错 (`Jan 2022 – Jun 2024` / `Present` / `May 2023`, utils.js DATERANGE_EN_RE), parseMarkdown 章节表/字段别名双语化 (markdown.js mdSectionMap/mdFieldAlias 从 I18N.en 现取) — en md 可回导, 回归守 test/markdown-en.mjs.
 - 既有测试 (validate-schema / markdown-profile 等) 断言的是 zh 输出, contentLang 兜底 'zh' 保证全绿.
 
 ---

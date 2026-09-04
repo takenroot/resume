@@ -3,12 +3,14 @@
    =========================================================== */
 // ponytail: 断点跟 CSS @media (max-width: 767px/1024px) 同步, JS 走 window.matchMedia 复用 CSS 媒体查询, 避免双源漂移.
 const PAGINATION_OVERFLOW_TOLERANCE = 0;
+// ponytail: i18n 守卫 — 页面环境走内容语言 ct() (render.pageBanner/render.continued); 测试环境 (utils+pagination) 回落中文.
+function _pgCt(key, zh, vars) { return typeof ct === 'function' ? ct(key, vars) : zh; }
 
 function createPage(pn) { const rp = document.getElementById('resumePages'), p = cE('section', 'resume-page'); if (pn > 1) { p.classList.add('resume-page--continuation'); const b = cE('header', 'resume-page-banner'); b.setAttribute('aria-label', '分页信息'); b.innerHTML = '<span></span>'; p.appendChild(b); } const c = cE('div', 'resume-page-content'); p.appendChild(c); rp.appendChild(p); return { page: p, content: c, sections: new Map() }; }
 function cloneSectionShell(ss) { const s = ss.cloneNode(false); const hd = Array.from(ss.children).find(function (c) { return c.classList && c.classList.contains('section-heading'); }); if (hd) s.appendChild(hd.cloneNode(true)); const rl = ss.querySelector('[data-render-list]'); if (rl) s.appendChild(rl.cloneNode(false)); return s; }
 function ensureItemContainer(ps, ss, si) { if (ps.sections.has(si)) return ps.sections.get(si); const s = cloneSectionShell(ss); ps.content.appendChild(s); const ct = s.querySelector('[data-render-list]') || s; ps.sections.set(si, ct); return ct; }
 function isOverflowing(ps) { return ps.content.scrollHeight > ps.content.clientHeight + PAGINATION_OVERFLOW_TOLERANCE; }
-function updatePageBanners() { const rp = document.getElementById('resumePages'); if (!rp) return; const pages = Array.from(rp.children), total = pages.length; pages.forEach(function (p, i) { if (i === 0) return; const l = p.querySelector('.resume-page-banner span'); if (l) l.textContent = '第 ' + (i + 1) + ' 页 / 共 ' + total + ' 页'; }); }
+function updatePageBanners() { const rp = document.getElementById('resumePages'); if (!rp) return; const pages = Array.from(rp.children), total = pages.length; pages.forEach(function (p, i) { if (i === 0) return; const l = p.querySelector('.resume-page-banner span'); if (l) l.textContent = _pgCt('render.pageBanner', '第 {x} 页 / 共 {y} 页', { x: i + 1, y: total }); }); }
 
 // ponytail: M3 bullet 级分页 — 条目塞不进当前页时, 先在业绩列表边界剖开: 条目头 + 前 N 条 bullet
 // 留本页, 剩余 bullet 带「(续)」标记续到下页 (顺序不变, 刀口从条目变细到 bullet).
@@ -41,7 +43,7 @@ function paginateResume() { const rs = document.getElementById('resumeSource'), 
     for (let j = 0; j < keep; j++) cLis[j].ul.removeChild(cLis[j].li);
     dropEmptyListSections(piece); dropEmptyListSections(cont);
     const h3 = cont.querySelector('.item-head h3');
-    if (h3) { const old = h3.querySelector('.item-cont-tag'); if (old) old.remove(); const t = cE('span', 'item-cont-tag'); t.textContent = '（续）'; h3.appendChild(t); }
+    if (h3) { const old = h3.querySelector('.item-cont-tag'); if (old) old.remove(); const t = cE('span', 'item-cont-tag'); t.textContent = _pgCt('render.continued', '（续）'); h3.appendChild(t); }
     // ponytail: 续件瘦身 — 标签云/简介/链接是上页已读信息, 续页只留 标题(续) + 时间 + 剩余 bullet.
     Array.from(cont.querySelectorAll('.summary, .project-link, .item-subtitle.tag-list')).forEach(function (n) { n.remove(); });
     cp = createPage(pss.length + 1); pss.push(cp);

@@ -338,10 +338,15 @@ function confirmLlmPrivacy(cfg) {
   if (hasLlmConsent(cfg)) return Promise.resolve(true);
   return new Promise(function (resolve) {
     var settled = false;
+    var m = document.getElementById('styleModal');
+    // ponytail: 命名函数 + settle 里成对 removeEventListener (review#6) — 匿名监听每次开弹窗累加, 旧弹窗的 settle 已被
+    // settled 旗标挡住不重复 resolve, 但监听器本身常驻 styleModal 是泄漏.
+    function onModalClick(ev) { if (ev.target.closest('[data-modal-close]')) settle(false); }
     function settle(ok, dontAsk) {
       if (settled) return; settled = true;
       if (ok && dontAsk) markLlmConsent(cfg);
       closeStyleModal();
+      if (m) m.removeEventListener('click', onModalClick);
       document.removeEventListener('keydown', onEsc);
       resolve(ok);
     }
@@ -356,8 +361,7 @@ function confirmLlmPrivacy(cfg) {
     if (okB) okB.addEventListener('click', function () { var ck = document.getElementById('llmConsentDontAsk'); settle(true, !!(ck && ck.checked)); });
     if (noB) noB.addEventListener('click', function () { settle(false); });
     // ponytail: 遮罩/× 关闭走 editor.js 的 data-modal-close 委托, 这里只补 resolve (取消语义).
-    var m = document.getElementById('styleModal');
-    if (m) m.addEventListener('click', function (ev) { if (ev.target.closest('[data-modal-close]')) settle(false); });
+    if (m) m.addEventListener('click', onModalClick);
     document.addEventListener('keydown', onEsc);
   });
 }
@@ -479,18 +483,29 @@ function buildEnData(zh, meta) {
 
 /* ---- 主流程 (编辑器「翻译 / 更新英文版」按钮) ---- */
 var llmTranslating = false; // ponytail: 进行中标志 — 翻译期间切换器禁用, 重入直接 toast.
+var llmAbortCtrl = null; // ponytail: 取消链路 (review#8) — llmRunTranslation 作用域逐批透传 signal, 进度 toast 取消按钮调 llmCancelTranslation.
+function llmCancelTranslation() { if (llmAbortCtrl) llmAbortCtrl.abort(); }
 
 function llmSetSwitchersDisabled(dis) {
   var sel = document.getElementById('versionSelect');
   if (sel) sel.disabled = dis;
   Array.prototype.forEach.call(document.querySelectorAll('#versionBar [data-lang]'), function (b) { b.disabled = dis; });
+  // ponytail: 术语表/翻译/测试连接按钮翻译期间禁用 (review#5) — 翻译中途改 glossary 会和批落盘互相覆盖.
+  ['llmGlossaryBtn', 'llmTranslateBtn', 'llmTestBtn'].forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = dis; });
 }
-// ponytail: 进度 toast 需要「原地更新」(第x/y块), showToast 只会堆新条 — 自维护一个无超时的固定条.
+// ponytail: 进度 toast 需要「原地更新」(第x/y块), showToast 只会堆新条 — 自维护一个无超时的固定条, 带取消按钮.
 function llmProgressToast(text) {
   var c = document.getElementById('toastContainer'); if (!c) return;
   var el = document.getElementById('llmProgressToast');
-  if (!el) { el = cE('div', 'toast toast--info'); el.id = 'llmProgressToast'; c.appendChild(el); }
-  el.textContent = text;
+  if (!el) {
+    el = cE('div', 'toast toast--info llm-progress'); el.id = 'llmProgressToast';
+    el.innerHTML = '<span class="llm-progress-text"></span><button type="button" class="llm-cancel-btn" id="llmCancelBtn"></button>';
+    c.appendChild(el);
+    var cb = el.querySelector('#llmCancelBtn');
+    if (cb) { cb.textContent = t('toast.llmCancel'); cb.addEventListener('click', llmCancelTranslation); }
+  }
+  var tx = el.querySelector('.llm-progress-text');
+  if (tx) tx.textContent = text; else el.textContent = text;
 }
 function llmProgressDone() { var el = document.getElementById('llmProgressToast'); if (el && el.parentNode) el.parentNode.removeChild(el); }
 
@@ -527,24 +542,30 @@ function llmStartTranslation() {
 
 function llmRunTranslation(versionId, zh, meta, plan, cfg) {
   llmTranslating = true;
+  llmAbortCtrl = new AbortController();
   llmSetSwitchersDisabled(true);
   var batches = splitBatches(plan.pending);
   var adapter = LLM_ADAPTERS[cfg.format] || LLM_ADAPTERS.openai;
-  var failedBatches = 0, abortAll = false, bi = 0;
+  var failedBatches = 0, abortAll = false, cancelled = false, bi = 0;
   function next() {
-    if (abortAll || bi >= batches.length) { finish(); return; }
+    if (abortAll || bi >= batches.length || llmAbortCtrl.signal.aborted) { finish(); return; }
     var batch = batches[bi]; bi++;
     llmProgressToast(t('toast.llmProgress', { x: bi, y: batches.length }));
-    // ponytail: 串行发批 (design §7) — 简历总量小 (<20 批), 并发换来的 429 风险不值.
-    adapter.translate(batch, meta.glossary, cfg).then(function (res) {
+    // ponytail: 串行发批 (design §7) — 简历总量小 (<20 批), 并发换来的 429 风险不值. signal 逐批透传 (取消=当前批中止).
+    adapter.translate(batch, meta.glossary, cfg, llmAbortCtrl.signal).then(function (res) {
       var now = new Date().toISOString();
       batch.forEach(function (u) {
         if (res.translations[u.hash]) meta.translations[u.hash] = { src: u.text, dst: res.translations[u.hash], at: now };
       });
       // ponytail: 批落盘 = 断点续传 (design §7) — 关页/断网后重开, buildTranslationPlan 重算 pending 只剩未完成部分.
+      // 落盘前重读 meta 合并 glossary (review#5 双保险, 按钮禁用之外): 翻译途中若 glossary 被改, 不覆盖用户新词.
+      var freshMeta = loadEnMeta(versionId);
+      if (freshMeta && freshMeta.glossary) meta.glossary = freshMeta.glossary;
       saveEnMeta(versionId, meta);
       next();
     }, function (err) {
+      // ponytail: 取消不算失败批 — 当前批中止后直接收尾, 已入库批次保留 (断点续传).
+      if (err && err.llmType === 'aborted') { cancelled = true; abortAll = true; next(); return; }
       failedBatches++;
       showToast(t('toast.llmBatchFail', { x: bi, msg: (err && err.message) || 'unknown' }), 'error', 6000);
       // ponytail: auth 无望重试整批中止; 其余单块失败跳过 — 已入库批次保留, 重跑只补缺口 (不整批重来).
@@ -569,9 +590,11 @@ function llmRunTranslation(versionId, zh, meta, plan, cfg) {
     catch (e) { saved = false; if (typeof logError === 'function') logError('llm-save-en', e); }
     saveEnMeta(versionId, meta);
     llmTranslating = false;
+    llmAbortCtrl = null;
     llmSetSwitchersDisabled(false);
     llmProgressDone();
     if (!saved) { showToast(t('toast.llmSaveFail'), 'error', 5000); return; }
+    if (cancelled) { showToast(t('toast.llmCancelled'), 'info', 5000); return; }
     if (!failedBatches && !built.missing.length) {
       showToast(t('toast.llmDone'), 'success', 3000);
       setActiveVersion(versionId, 'en'); // 全绿自动切到 en; 有缺口则留在 zh 并 toast 引导
@@ -582,6 +605,24 @@ function llmRunTranslation(versionId, zh, meta, plan, cfg) {
   next();
 }
 
+/* ---- 测试连接 (review#9 / design §6) — 复用 adapter.translate 发一条最小 ping, 不单独造 test().
+   只发一个词, 不带简历内容, 不需要隐私确认; 成功=端点+Key+模型链路通 (译文内容不校验). ---- */
+function llmTestConnection() {
+  if (llmTranslating) { showToast(t('toast.llmBusy'), 'info'); return; }
+  if (typeof collectLlmConfig === 'function') collectLlmConfig(); // 面板上未失焦的改动先落 prefs
+  var cfg = resolveLlmConfig();
+  if (!cfg.apiKey) { showToast(t('toast.llmNoKey'), 'info', 4000); return; }
+  var btn = document.getElementById('llmTestBtn');
+  if (btn) btn.disabled = true;
+  showToast(t('toast.llmTesting'), 'info', 30000);
+  var adapter = LLM_ADAPTERS[cfg.format] || LLM_ADAPTERS.openai;
+  adapter.translate([{ hash: '00000000', text: '你好' }], {}, cfg).then(function () {
+    showToast(t('toast.llmTestOk'), 'success', 3000);
+  }, function (err) {
+    showToast(t('toast.llmTestFail', { msg: (err && err.message) || 'unknown' }), 'error', 6000);
+  }).then(function () { if (btn) btn.disabled = false; }, function () { if (btn) btn.disabled = false; });
+}
+
 /* ---- 术语表弹窗 (编辑器「术语表」按钮, 复用 styleModal 骨架) ---- */
 function _glossaryRowHtml(zh, en) {
   return '<div class="glossary-row"><input type="text" data-glossary-zh value="' + esc(zh) + '" placeholder="' + esc(t('editor.llmGlossaryZh')) + '">'
@@ -589,6 +630,8 @@ function _glossaryRowHtml(zh, en) {
     + '<button type="button" class="module-action-btn module-action-remove" data-glossary-del title="">\u00d7</button></div>';
 }
 function llmOpenGlossaryPanel() {
+  // ponytail: 翻译进行中拒开 (review#5) — 面板保存会整写 en_meta, 和批落盘互相覆盖; 按钮同时也被禁用, 这是双保险.
+  if (llmTranslating) { showToast(t('toast.llmBusy'), 'info'); return; }
   var versionId = activeVersionId();
   if (!versionId) return;
   var zh = loadZhData(versionId) || { profile: {}, sections: [] };
@@ -596,7 +639,9 @@ function llmOpenGlossaryPanel() {
   var rows = [];
   Object.keys(meta.glossary).forEach(function (k) { rows.push([k, meta.glossary[k]]); });
   if (!rows.length) guessGlossaryTerms(zh).forEach(function (term) { rows.push([term, '']); }); // 空表自动预填猜词
+  // ponytail: overrides 单字段覆盖的完整编辑 UI 后续迭代 — 本期只在面板出说明文案 (review major#2 短期方案的一部分).
   var html = '<p class="prefs-hint">' + esc(t('editor.llmGlossaryHint')) + '</p>'
+    + '<p class="prefs-hint">' + esc(t('editor.llmOverridesNote')) + '</p>'
     + '<div id="glossaryRows">' + rows.map(function (r) { return _glossaryRowHtml(r[0], r[1]); }).join('') + '</div>'
     + '<div class="llm-actions"><button type="button" class="editor-btn" id="glossaryAddBtn">' + esc(t('editor.llmGlossaryAdd')) + '</button>'
     + '<button type="button" class="editor-btn primary" id="glossarySaveBtn">' + esc(t('chrome.save')) + '</button></div>';

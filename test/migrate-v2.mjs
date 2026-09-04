@@ -81,4 +81,17 @@ const v2 = { profile: { jobStatus: 'available' }, sections: [{ type: 'experience
 const v2out = api.normalize(v2);
 assert(v2out.sections[0].items[0].startDate === '2022-01' && v2out.sections[0].items[0].endDate === '2023-05' && v2out.profile.jobStatus === 'available', 'v2 数据原样通过');
 
-console.log('migrate-v2 self-check OK (21 assertions)');
+// 默认中文 title strip (design-i18n-audit §4.2 / review major#4): 恰等于默认 label 的 title 删除 (英文版默认标题才能出),
+// 用户自定义 title 保留, 纯空格/空串删除; 幂等 (上面 v1 fixture 的 title 恰等于默认 label, 二次归一不变已覆盖幂等).
+const t1 = api.normalize({ profile: {}, sections: [
+  { type: 'experience', title: '工作经历', items: [] },
+  { type: 'education', title: '我的求学路', items: [] },
+  { type: 'skills', title: '   ', items: [] },
+  { type: 'projects', items: [] }
+]});
+assert(!('title' in t1.sections[0]), '恰等于默认中文 label 的 title strip 为缺省');
+assert(t1.sections[1].title === '我的求学路', '用户自定义 title 保留');
+assert(!('title' in t1.sections[2]), '纯空格 title 删除');
+assert(!('title' in t1.sections[3]), '无 title 不回填默认 label (旧回填逻辑已删)');
+
+console.log('migrate-v2 self-check OK (25 assertions)');

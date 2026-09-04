@@ -19,6 +19,12 @@ const DATERANGE_RE = /^\s*(\d{4})[.\-/](\d{1,2})\s*-\s*(?:(\d{4})[.\-/](\d{1,2})
 // 月份须 1-12 否则整条判失败 — 防 "2020-2024" 这类年份区间被贪心吃成非法月份后静默通过 (回退保原文 + warning).
 const DATERANGE_LOOSE_RE = /^\s*(\d{4})(?:\s*年\s*(\d{1,2})\s*月?|[.\-/](\d{1,2}))?\s*(?:[-–—~～]+|至|到)\s*(?:(\d{4})(?:\s*年\s*(\d{1,2})\s*月?|[.\-/](\d{1,2}))?|(至今|现在|目前|今|present|now))\s*$/i;
 const DATE_SINGLE_LOOSE_RE = /^\s*(\d{4})\s*年\s*(\d{1,2})\s*月?\s*$/;
+// ponytail: 英文月格式 (en md 导出回导配套, review major#3) — 「Jan 2022 – Jun 2024」/「May 2023」.
+// 前 3 字母查表, 全名 (September) 与缩写都中; 不识别的月份名整条判失败回退保原文.
+const EN_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const DATERANGE_EN_RE = /^\s*([A-Za-z]{3,9})\.?\s+(\d{4})\s*[-–—]\s*(?:([A-Za-z]{3,9})\.?\s+(\d{4})|(present|now|current))\s*$/i;
+const DATE_SINGLE_EN_RE = /^\s*([A-Za-z]{3,9})\.?\s+(\d{4})\s*$/;
+function _enMonth(m) { return EN_MONTHS[String(m).slice(0, 3).toLowerCase()] || null; }
 function _ym(y, m) { return y + '-' + ('0' + m).slice(-2); }
 function _ymOk(y, m) { const n = parseInt(m, 10); return n >= 1 && n <= 12 ? _ym(y, m) : null; }
 function parseDateRange(s) {
@@ -26,7 +32,7 @@ function parseDateRange(s) {
   const m = s.match(DATERANGE_RE);
   if (m) return { startDate: _ym(m[1], m[2]), endDate: m[3] ? _ym(m[3], m[4]) : null };
   const l = s.match(DATERANGE_LOOSE_RE);
-  if (!l) return null;
+  if (!l) return _parseDateRangeEn(s); // ponytail: 中文两个 RE 都不中再试英文月格式 (en md 回导).
   const sm = l[2] || l[3], start = sm ? _ymOk(l[1], sm) : l[1] + '-01';
   if (!start) return null;
   if (l[7]) return { startDate: start, endDate: null }; // 至今类: endDate 省略 = 至今 (schema v2).
@@ -34,12 +40,26 @@ function parseDateRange(s) {
   if (!end) return null;
   return { startDate: start, endDate: end };
 }
+
+// ponytail: 英文月区间 — 月份名前 3 字母查表, 不在表内返回 null (调用方保原文 + warning).
+function _parseDateRangeEn(s) {
+  const e = s.match(DATERANGE_EN_RE);
+  if (!e) return null;
+  const sm = _enMonth(e[1]);
+  if (!sm) return null;
+  if (e[5]) return { startDate: _ym(e[2], sm), endDate: null }; // Present/Now: endDate 省略 = 至今.
+  const em = _enMonth(e[3]);
+  if (!em) return null;
+  return { startDate: _ym(e[2], sm), endDate: _ym(e[4], em) };
+}
 function parseDateSingle(s) {
   if (typeof s !== 'string') return null;
   const m = s.match(DATE_SINGLE_RE);
   if (m) return _ym(m[1], m[2]);
   const l = s.match(DATE_SINGLE_LOOSE_RE); // ponytail: 中文年月 (2020年6月) 也收; 裸年份太模糊, 仍保原文.
-  return l ? _ymOk(l[1], l[2]) : null;
+  if (l) return _ymOk(l[1], l[2]);
+  const e = s.match(DATE_SINGLE_EN_RE); // ponytail: 英文月 (May 2023, en md 回导).
+  return e && _enMonth(e[1]) ? _ym(e[2], _enMonth(e[1])) : null;
 }
 // ponytail: 非 ISO 值 (迁移解析失败的原文) 原样透出显示, 不吞数据.
 // 语言第三参可选, 默认内容语言 (i18n.js contentLang); i18n 未加载的测试环境兜底 zh (typeof 守卫).

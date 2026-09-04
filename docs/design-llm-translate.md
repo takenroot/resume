@@ -33,7 +33,7 @@
 //   label: 'OpenAI 兼容端点' | 'Claude (Anthropic)',
 //   defaultEndpoint: string,
 //   defaultModel: string,
-//   test(cfg) -> Promise<{ok:boolean, error?:string}>,   // 连通性+key 校验
+//   test(cfg) -> Promise<{ok:boolean, error?:string}>,   // 连通性+key 校验 (ponytail: 落地未单独造 test() — 「测试连接」复用 translate 发最小 ping)
 //   translate(items, glossary, cfg) -> Promise<{ [id]: string }>
 //      items: [{id, text}]  (id=源文 hash, 见 §5)
 //      返回 id→译文 映射; 缺 id = 该条失败, 由管线层处理
@@ -162,13 +162,15 @@ en_meta 完整形状:
 ## 6. 隐私确认流 + key 存储
 
 **配置** (`cv_prefs.llm`, 编辑器「AI 翻译」区, 不在首页工具栏):
-- provider 下拉 / endpoint (可编辑, 预填默认) / model / apiKey (`type=password`, 眼睛切换) / 「测试连接」按钮。
+- provider 下拉 / endpoint (可编辑, 预填默认) / model / apiKey (`type=password`) / 「测试连接」按钮。
+- ponytail 落地状态 (round1 修复): 「测试连接」已实现 — llm.js llmTestConnection 复用 adapter.translate 发一条最小 ping (不单独造 test()); 密码可见性切换与「清除 Key」按钮**降级为后续迭代** (round1 review#9), 当前折衷: key 输入框 autocomplete=off + 下方常驻明文存储提示文案.
 - key 旁固定文案:
   > API Key 仅以明文保存在当前浏览器的 localStorage (`cv_prefs.llm`), 除你配置的端点外不会发往任何服务器; 本项目无后端。公共/他人电脑请勿保存, 或用毕点「清除 Key」。
 - // ponytail: 明文存 localStorage 是 BYOK 纯静态的固有取舍 (无后端可托管, 加密无密钥来源).
 //   能做的是明示 + 一键清除 + 导出 JSON 时绝不带 cv_prefs (现有导出只走 cvData, 天然满足).
 
-**首次翻译确认弹窗** (每 provider×endpoint 组合一次, 记 `cv_prefs.llmConsent = { "<provider>|<endpoint>": ts }`; endpoint 改了重新确认):
+**首次翻译确认弹窗** (每 provider×endpoint 组合一次; endpoint 改了重新确认):
+> ponytail 更正 (round1 review#10): 实现存独立键 `cv_llm_consent = { "<format>|<endpoint>": ts }`, 不进 cv_prefs — 与本节早先写的 cv_prefs.llmConsent 不符处以实现为准.
 > 翻译会将本简历内容 (含姓名、电话、邮箱、公司与学校等个人信息) 通过 HTTPS 发送至 **{endpoint}** ({provider label})。请确认你信任该服务商的隐私政策。Key 仅存本机浏览器, 项目方不经手任何数据。
 > [我已了解, 开始翻译] [取消]
 

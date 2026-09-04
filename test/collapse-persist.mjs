@@ -35,4 +35,17 @@ toggleSig(list, 'a'); assert(list.length === 1 && list[0] === 'a', 'toggle 加')
 toggleSig(list, 'a'); assert(list.length === 0, 'toggle 减');
 toggleSig(list, 'a'); toggleSig(list, 'b'); assert(list.join(',') === 'a,b', '多键共存');
 
+// 折叠签名在 en 界面/内容语言下的稳定性 (review 测试缺口) — 走真实 editor.js editorSectionSig (SECTION_CONFIG 默认 label
+// 是中文常量, 不随 activeLang 漂移); 若将来误改成 defaultModuleTitle (按内容语言翻), 这里当场红.
+let stubLang = 'zh';
+globalThis.activeLang = function () { return stubLang; };
+const src2 = ['i18n.js', 'utils.js', 'config.js', 'editor.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
+const ed = new Function(src2 + '; return { editorSectionSig: editorSectionSig, editorItemSigs: editorItemSigs };')();
+const secNoTitle = { type: 'experience', items: [{ company: '甲公司' }] };
+stubLang = 'zh'; const sigZhS = ed.editorSectionSig(secNoTitle), sigZhI = ed.editorItemSigs(secNoTitle)[0];
+stubLang = 'en'; const sigEnS = ed.editorSectionSig(secNoTitle), sigEnI = ed.editorItemSigs(secNoTitle)[0];
+assert(sigZhS === sigEnS, '模块签名 en 界面下不变: ' + sigZhS + ' vs ' + sigEnS);
+assert(sigZhI === sigEnI, '条目签名 en 界面下不变');
+stubLang = 'zh';
+
 console.log('PASS collapse-persist');

@@ -89,13 +89,15 @@
   </aside>
 
   <!-- ponytail: 版本×语言切换器 — 壳是静态的, 选项/状态由 renderer.js buildVersionSwitcher 动态填充 (renderCv 钩子).
-       EN 槽位不存在时 EN 按钮变「生成英文版」占位, 点击走 requestEnGeneration stub (LLM 管线下一阶段接线). -->
+       EN 槽位不存在时 EN 按钮变「生成英文版」占位, 点击走 requestEnGeneration 引导到编辑器 AI 翻译面板;
+       ⚙ 打开版本管理面板 (renderer.js openVersionManager: 新建/重命名/复制/删除). -->
   <div class="version-bar" id="versionBar">
     <select id="versionSelect" aria-label="切换简历版本" data-i18n-attr="aria-label:chrome.versionSwitch"></select>
     <div class="lang-toggle" role="group" aria-label="切换简历语言" data-i18n-attr="aria-label:chrome.langSwitch">
       <button type="button" data-lang="zh">中</button>
       <button type="button" data-lang="en">EN</button>
     </div>
+    <button type="button" id="versionManageBtn" aria-label="管理版本" title="管理版本" data-i18n-attr="aria-label:version.manage;title:version.manage">⚙</button>
   </div>
 
   <input type="file" id="fileImportInput" accept=".json,.md,application/json" hidden>

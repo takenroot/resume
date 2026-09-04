@@ -155,7 +155,8 @@ const SECTION_CONFIG = {
   },
   skills: { label: '专业技能', fields: [{ n: 'name', l: '技能名', lk: 'field.skillName' }, { n: 'detail', l: '详情', lk: 'field.detail', t: 'textarea' }], containerClass: 'skills-grid',
     renderItem: function (i) { const a = cE('article', 'skill-item'); a.innerHTML = '<span class="skill-name">' + esc(i.name) + '</span><span class="skill-detail">' + esc(i.detail) + '</span>'; return a; },
-    mdPrefix: '| 类别 | 详情 |\n| --- | --- |', mdItem: function (i) { return '| **' + (i.name || '') + '** | ' + (i.detail || '') + ' |'; },
+    // ponytail: mdPrefix 改函数 (review major#3) — 表头「类别/详情」按内容语言出 (render.mdCategory/mdDetail).
+    mdPrefix: function () { return '| ' + _ct('render.mdCategory', '类别') + ' | ' + _ct('render.mdDetail', '详情') + ' |\n| --- | --- |'; }, mdItem: function (i) { return '| **' + (i.name || '') + '** | ' + (i.detail || '') + ' |'; },
     defaultItem: { name: '', detail: '' }
   },
   // ponytail: language 字段数据来源见 cv-autofill/schema/cv-superset.schema.json languageItem. 命名分歧:猎聘=语言+熟练程度+等级, 智联=语种+听说+读写. CV 超集取并集, 用户按需填.

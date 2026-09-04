@@ -13,6 +13,14 @@ let cvData = null;
 // ponytail: data.json 种子缓存 — createVersion(无 sourceId) 是同步函数, 拿不到就退回空骨架 {profile:{},sections:[]}.
 let cvSeedData = null;
 
+// ponytail: i18n 守卫 — 页面环境走 t() (界面语言), 测试环境 (只拼 utils+config+data, 无 i18n.js) 回落中文原文.
+// 回落路径的插值同样走 split/join (与 tIn 同语义), zh 兜底字面量必须与 I18N.zh 包保持一致.
+function _dt(key, zh, vars) {
+  if (typeof t === 'function') return t(key, vars);
+  if (vars) Object.keys(vars).forEach(function (k) { zh = zh.split('{' + k + '}').join(String(vars[k])); });
+  return zh;
+}
+
 // ponytail: v1→v2 迁移 (契约 docs/SCHEMA_V2.md). load/import 时内存迁移, 下次 save 才落盘.
 // period 解析失败时 startDate 保原文 (不丢数据, collectWarnings 提示). 幂等: 已是 v2 的键不碰.
 const V1_DEGREE_TYPE = { '全日制': 'fulltime', '非全日制': 'parttime', '自考': 'selftaught' };
@@ -142,7 +150,11 @@ function normalizeSavedData() {
   migrateV1toV2(cvData); // ponytail: v1 老数据 (localStorage/导入文件) 在内存升级, 幂等.
   (cvData.sections || []).forEach(function (s) {
     if (!s.items) s.items = [];
-    if (!s.title) s.title = (SECTION_CONFIG[s.type] || {}).label || '模块';
+    // ponytail: title 空即缺省, 不回填默认中文 label (design-i18n-audit §4.2) — 回填会把「没自定义」固化成
+    // 「自定义了中文标题」, 英文版默认标题永远出不来. 加载/迁移时把「恰等于默认中文 label」的 title strip 掉视为缺省
+    // (幂等; 用户手打同名的边缘情况接受误判, 效果等价). 渲染/编辑器 placeholder 走 defaultModuleTitle 按内容语言出.
+    const dLabel = (SECTION_CONFIG[s.type] || {}).label;
+    if (typeof s.title === 'string' && (!s.title.trim() || s.title === dLabel)) delete s.title;
     const cfg = SECTION_CONFIG[s.type] || {};
     const arrKeys = arrFieldsOf(cfg);
     (s.items || []).forEach(function (it) {
@@ -199,9 +211,9 @@ function normalizeVersionName(name) {
 // 新建: sourceId 省略 → data.json 种子 (cvSeedData 缓存, 拉不到就空骨架); 给了 → 深拷贝该版本所有语言 + en_meta.
 function createVersion(name, sourceId) {
   name = normalizeVersionName(name);
-  if (!name) { showToast('版本名不能为空', 'error'); return null; }
+  if (!name) { showToast(_dt('toast.versionNameEmpty', '版本名不能为空'), 'error'); return null; }
   const src = sourceId ? findVersion(sourceId) : null;
-  if (sourceId && !src) { showToast('源版本不存在', 'error'); return null; }
+  if (sourceId && !src) { showToast(_dt('toast.versionSrcMissing', '源版本不存在'), 'error'); return null; }
   const id = generateVersionId(), now = new Date().toISOString();
   const langs = src ? (src.langs || ['zh']).slice() : ['zh'];
   // ponytail: quota 爆回滚 (边界 §7.1) — 索引最后写, 索引没写 = 没发生; 已写的半成品键逐个删.
@@ -223,7 +235,7 @@ function createVersion(name, sourceId) {
   } catch (e) {
     written.forEach(function (k) { try { localStorage.removeItem(k); } catch (e2) {} });
     logError('create-version', e);
-    showToast('存储空间不足，新建版本失败', 'error', 4000);
+    showToast(_dt('toast.versionCreateQuota', '存储空间不足，新建版本失败'), 'error', 4000);
     return null;
   }
   setActiveVersion(id, 'zh');
@@ -233,7 +245,7 @@ function createVersion(name, sourceId) {
 // 重命名: 只改索引 name + updated, 不碰数据键.
 function renameVersion(id, name) {
   name = normalizeVersionName(name);
-  if (!name) { showToast('版本名不能为空', 'error'); return false; }
+  if (!name) { showToast(_dt('toast.versionNameEmpty', '版本名不能为空'), 'error'); return false; }
   const idx = loadVersionIndex();
   for (let i = 0; i < idx.length; i++) {
     if (idx[i].id === id) { idx[i].name = name; idx[i].updated = new Date().toISOString(); saveVersionIndex(idx); return true; }
@@ -244,10 +256,10 @@ function renameVersion(id, name) {
 // 删除: 连带删数据键/头像/备份条目 (边界 §7.5 防孤儿). 最后一个版本禁止删; 删的是 active → 切索引第一个.
 function deleteVersion(id) {
   const idx = loadVersionIndex();
-  if (idx.length <= 1) { showToast('至少保留一个版本，不能删除', 'error'); return false; }
+  if (idx.length <= 1) { showToast(_dt('toast.versionKeepOne', '至少保留一个版本，不能删除'), 'error'); return false; }
   const v = findVersion(id);
   if (!v) return false;
-  if (!confirm('删除版本「' + v.name + '」？该版本的简历数据、头像与相关备份会一并删除，不可恢复。')) return false;
+  if (!confirm(_dt('confirm.deleteVersion', '删除版本「{name}」？该版本的简历数据、头像与相关备份会一并删除，不可恢复。', { name: v.name }))) return false;
   (v.langs || ['zh']).forEach(function (lg) { try { localStorage.removeItem(dataKeyOf(id, lg)); } catch (e) {} });
   try { localStorage.removeItem(enMetaKeyOf(id)); } catch (e) {}
   try { localStorage.removeItem(AVATAR_PREFIX + id); } catch (e) {}
@@ -257,12 +269,12 @@ function deleteVersion(id) {
   return true;
 }
 
-function duplicateVersion(id) { const v = findVersion(id); if (!v) { showToast('源版本不存在', 'error'); return null; } return createVersion(v.name + ' 副本', id); }
+function duplicateVersion(id) { const v = findVersion(id); if (!v) { showToast(_dt('toast.versionSrcMissing', '源版本不存在'), 'error'); return null; } return createVersion(v.name + _dt('version.copySuffix', ' 副本'), id); }
 
 // 切换: 换指针后重走加载全链路 (加载 → 清 DOM → 渲染 → 重建编辑器), 不 save (不污染目标槽).
 function setActiveVersion(id, lang) {
   const v = findVersion(id);
-  if (!v) { showToast('版本不存在', 'error'); return; }
+  if (!v) { showToast(_dt('toast.versionMissing', '版本不存在'), 'error'); return; }
   if ((v.langs || []).indexOf(lang) < 0) lang = 'zh';
   localStorage.setItem(ACTIVE_KEY, JSON.stringify({ id: id, lang: lang }));
   loadCvData().then(function () {
@@ -284,13 +296,23 @@ function ensureEnVariant(id) {
     if (idx[i].id !== id) continue;
     if ((idx[i].langs || []).indexOf('en') >= 0) return;
     const zh = localStorage.getItem(dataKeyOf(id, 'zh')) || JSON.stringify({ profile: {}, sections: [] });
+    const now = new Date().toISOString();
+    idx[i].langs = (idx[i].langs || ['zh']).concat(['en']);
+    idx[i].updated = now;
+    // ponytail: 索引写库也进 quota 保护 (review#7) — en 数据/en_meta/索引三步同一 try, 任何一步抛错
+    // catch 里清半成品 en 键 (索引不落盘 = 没发生, 不留「索引说没有 en 但 en 键在」的孤儿).
+    // meta 直写 setItem 不走 saveEnMeta (它内部静默 catch, 吞掉 quota 错就走不到回滚).
     try {
       localStorage.setItem(dataKeyOf(id, 'en'), zh);
-      saveEnMeta(id, { sourceHash: computeSourceHash(JSON.parse(zh)), glossary: {}, translatedAt: new Date().toISOString() });
-    } catch (e) { logError('ensure-en', e); showToast('存储空间不足，英文版创建失败', 'error', 4000); return; }
-    idx[i].langs = (idx[i].langs || ['zh']).concat(['en']);
-    idx[i].updated = new Date().toISOString();
-    saveVersionIndex(idx);
+      localStorage.setItem(enMetaKeyOf(id), JSON.stringify({ sourceHash: computeSourceHash(JSON.parse(zh)), glossary: {}, translatedAt: now }));
+      saveVersionIndex(idx);
+    } catch (e) {
+      try { localStorage.removeItem(dataKeyOf(id, 'en')); } catch (e2) {}
+      try { localStorage.removeItem(enMetaKeyOf(id)); } catch (e2) {}
+      logError('ensure-en', e);
+      showToast(_dt('toast.enCreateQuota', '存储空间不足，英文版创建失败'), 'error', 4000);
+      return;
+    }
     return;
   }
 }
@@ -352,6 +374,12 @@ function migrateLegacyToVersions() {
       const av = localStorage.getItem(AVATAR_PREFIX + d.profile.name);
       if (av) { localStorage.setItem(AVATAR_PREFIX + id, av); localStorage.removeItem(AVATAR_PREFIX + d.profile.name); }
     }
+    // ponytail: 更老的兜底槽 __cv_avatar_default (无版本时代 avatarKey 的空 id 回落) 也搬进 v_default, 不抢占按姓名已搬来的.
+    const avd = localStorage.getItem(AVATAR_PREFIX + 'default');
+    if (avd) {
+      if (!localStorage.getItem(AVATAR_PREFIX + id)) localStorage.setItem(AVATAR_PREFIX + id, avd);
+      localStorage.removeItem(AVATAR_PREFIX + 'default');
+    }
     migrateLegacyBackup(); // §4
     localStorage.removeItem(STORAGE_KEY); // 全部新键落地成功后才删.
   } catch (e) { logError('migrate-versions', e); /* 回退: 老键原样, 下轮重试 */ }
@@ -400,8 +428,12 @@ function migrateLegacyBackup() {
   } catch (e) {}
 }
 
+// ponytail: zh 字面量是 i18n 缺失环境 (测试) 的兜底, 与 I18N.zh 的 backup.reason.* 保持一致; 权威来源是语言包.
 const BACKUP_REASON_LABELS = { auto: '自动快照', import: '导入前', 'pre-restore': '恢复前', 'pre-reset': '重置前', manual: '手动', legacy: '旧版备份' };
-function backupReasonLabel(r) { return BACKUP_REASON_LABELS[r] || r || 'auto'; }
+function backupReasonLabel(r) { return _dt('backup.reason.' + r, BACKUP_REASON_LABELS[r] || r || 'auto'); }
+
+// ponytail: en 槽「只读派生物」契约 (review major#2 短期方案) — 导入/恢复到 en 槽时 confirm 明示覆盖风险.
+function enSlotRiskPrefix() { return activeLang() === 'en' ? _dt('confirm.enDerivedRisk', '注意：当前是英文版槽位 — 英文版由翻译生成，导入/恢复的内容将在下次翻译时被覆盖；专有名词请改术语表。') + '\n' : ''; }
 
 // ponytail: 备份列表 UI — 编辑器底部「恢复备份」点击展开内联列表 (最多 5 行), 再点收起; 每行 ts + 原因 + 版本名 + 恢复按钮.
 function showBackupList() {
@@ -410,7 +442,7 @@ function showBackupList() {
   const old = document.getElementById('backupList');
   if (old) { old.remove(); return; }
   const list = loadBackups();
-  if (!list.length) { showToast('没有可用备份', 'info'); return; }
+  if (!list.length) { showToast(_dt('toast.noBackup', '没有可用备份'), 'info'); return; }
   // ponytail: 样式已收口 styles.css (.backup-list/.backup-list-row/.backup-list-btn), 这里不再写内联 style.
   const box = cE('div', 'backup-list');
   box.id = 'backupList';
@@ -418,10 +450,10 @@ function showBackupList() {
     const v = b.versionId ? findVersion(b.versionId) : null;
     const row = cE('div', 'backup-list-row');
     const label = cE('span', 'backup-list-label');
-    label.textContent = (b.ts || '').slice(0, 19).replace('T', ' ') + ' · ' + backupReasonLabel(b.reason) + ' · ' + (v ? v.name : '已删版本') + (b.lang === 'en' ? ' (EN)' : '');
+    label.textContent = (b.ts || '').slice(0, 19).replace('T', ' ') + ' · ' + backupReasonLabel(b.reason) + ' · ' + (v ? v.name : _dt('version.deleted', '已删版本')) + (b.lang === 'en' ? ' (EN)' : '');
     const btn = cE('button', 'editor-btn backup-list-btn');
     btn.type = 'button';
-    btn.textContent = '恢复';
+    btn.textContent = _dt('version.restore', '恢复');
     btn.addEventListener('click', function () { restoreBackupAt(i); });
     row.appendChild(label);
     row.appendChild(btn);
@@ -436,19 +468,19 @@ function restoreBackup() { showBackupList(); }
 function restoreBackupAt(i) {
   const list = loadBackups();
   const b = list[i];
-  if (!b || !b.data) { showToast('没有可用备份', 'info'); return; }
+  if (!b || !b.data) { showToast(_dt('toast.noBackup', '没有可用备份'), 'info'); return; }
   const d = JSON.parse(JSON.stringify(b.data)); // 深拷贝: migrateV1toV2 原地改, 不污染存储里的备份.
   migrateV1toV2(d); // ponytail: v1 时代的备份先升级再校验 (同 importData 路径).
   const errs = validateSchema(d);
-  if (errs.length) { showToast('备份数据损坏：' + errs[0], 'error', 4000); return; }
+  if (errs.length) { showToast(_dt('toast.backupBad', '备份数据损坏：{msg}', { msg: errs[0] }), 'error', 4000); return; }
   const v = b.versionId ? findVersion(b.versionId) : null;
-  const vname = v ? v.name : '已删版本';
-  let msg = '恢复到 ' + (b.ts || '').slice(0, 19).replace('T', ' ') + ' 的备份（' + backupReasonLabel(b.reason) + '）？当前数据会先备份。';
-  if (b.versionId && b.versionId !== activeVersionId()) msg = '该备份属于版本「' + vname + '」，将恢复到当前版本。' + msg;
-  if (!confirm(msg)) return;
+  const vname = v ? v.name : _dt('version.deleted', '已删版本');
+  let msg = _dt('confirm.restoreBackup', '恢复到 {ts} 的备份（{reason}）？当前数据会先备份。', { ts: (b.ts || '').slice(0, 19).replace('T', ' '), reason: backupReasonLabel(b.reason) });
+  if (b.versionId && b.versionId !== activeVersionId()) msg = _dt('confirm.restoreBackupOther', '该备份属于版本「{name}」，将恢复到当前版本。', { name: vname }) + msg;
+  if (!confirm(enSlotRiskPrefix() + msg)) return;
   backupCvData('pre-restore');
   applyImportedData(d);
-  showToast('已恢复备份', 'success');
+  showToast(_dt('toast.restored', '已恢复备份'), 'success');
 }
 
 // ponytail: 重置语义收窄 — 只删当前版本当前语言的数据键 (索引/其他版本保留), reload 后 loadCvData 重新播种该槽.
@@ -518,8 +550,10 @@ function exportBaseName() {
   const n = v ? String(v.name).replace(/[\\/:*?"<>|]/g, '') : '';
   return (n ? n + '_' : '') + 'resume' + (activeLang() === 'en' ? '-en' : '');
 }
-// ponytail: 导出只序列化当前 cvData — prefs/llm/apiKey、en_meta、其他版本、头像 base64 天然不进导出 (边界 §7.15 防回归).
-function exportJson() { const exportData = JSON.parse(JSON.stringify(cvData)); exportData.profile.avatar = ''; const b = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = exportBaseName() + '.json'; a.click(); URL.revokeObjectURL(u); }
+// ponytail: 导出只序列化当前 cvData — prefs/llm/apiKey、en_meta、其他版本、头像 base64 天然不进导出 (边界 §7.15).
+// 载荷构建抽成纯函数 exportPayload — 防回归断言在 test/versions-store.mjs (导出隔离用例).
+function exportPayload() { const d = JSON.parse(JSON.stringify(cvData)); if (d.profile) d.profile.avatar = ''; return d; }
+function exportJson() { const b = new Blob([JSON.stringify(exportPayload(), null, 2)], { type: 'application/json' }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = exportBaseName() + '.json'; a.click(); URL.revokeObjectURL(u); }
 function exportMarkdown() { const md = buildMarkdown(cvData), b = new Blob([md], { type: 'text/markdown;charset=utf-8' }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = exportBaseName() + '.md'; a.click(); URL.revokeObjectURL(u); showToast('Markdown 已导出', 'success'); }
 
 // ponytail: 导入前清空所有 data-render 元素的旧值, 让 renderCv 写入新值不被残留 textContent 盖过.
@@ -563,7 +597,7 @@ function importData(file) {
       migrateV1toV2(d); // ponytail: v1 导入文件先升级再校验 (expectJobs 数组/period 等老形状在这是合法的).
       const errs = validateSchema(d);
       if (errs.length) { showToast('导入失败：' + errs.slice(0, 3).join('；') + (errs.length > 3 ? '（共 ' + errs.length + ' 处）' : ''), 'error', 6000); return; }
-      if (!confirm('导入将覆盖当前简历（当前数据会自动备份，可在编辑器底部「恢复备份」找回）。继续？')) return;
+      if (!confirm(enSlotRiskPrefix() + '导入将覆盖当前简历（当前数据会自动备份，可在编辑器底部「恢复备份」找回）。继续？')) return;
       backupCvData('import');
       // ponytail: 外部文件的 avatar 可能是别人简历的 base64, 清掉防泄露; 头像走本地 AVATAR_PREFIX 槽位.
       if (d.profile) d.profile.avatar = '';

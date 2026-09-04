@@ -6,7 +6,7 @@ import { dirname, join } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'js');
 const src = ['utils.js', 'config.js', 'data.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
-const api = new Function(src + '; return { generateVersionId: generateVersionId, migrateLegacyToVersions: migrateLegacyToVersions, loadVersionIndex: loadVersionIndex, saveVersionIndex: saveVersionIndex, getActive: getActive, createVersion: createVersion, renameVersion: renameVersion, deleteVersion: deleteVersion, duplicateVersion: duplicateVersion, ensureEnVariant: ensureEnVariant, removeEnVariant: removeEnVariant, loadEnMeta: loadEnMeta, computeSourceHash: computeSourceHash, loadCvData: loadCvData, saveCvData: saveCvData, dataKeyOf: dataKeyOf, enMetaKeyOf: enMetaKeyOf, avatarKey: avatarKey, saveAvatar: saveAvatar, loadAvatar: loadAvatar, clearAvatar: clearAvatar, setCvData: function (d) { cvData = d; }, getCvData: function () { return cvData; } };')();
+const api = new Function(src + '; return { generateVersionId: generateVersionId, migrateLegacyToVersions: migrateLegacyToVersions, loadVersionIndex: loadVersionIndex, saveVersionIndex: saveVersionIndex, getActive: getActive, createVersion: createVersion, renameVersion: renameVersion, deleteVersion: deleteVersion, duplicateVersion: duplicateVersion, ensureEnVariant: ensureEnVariant, removeEnVariant: removeEnVariant, loadEnMeta: loadEnMeta, computeSourceHash: computeSourceHash, loadCvData: loadCvData, saveCvData: saveCvData, dataKeyOf: dataKeyOf, enMetaKeyOf: enMetaKeyOf, avatarKey: avatarKey, saveAvatar: saveAvatar, loadAvatar: loadAvatar, clearAvatar: clearAvatar, setCvData: function (d) { cvData = d; }, getCvData: function () { return cvData; }, exportPayload: exportPayload, saveEnMeta: saveEnMeta, loadBackups: loadBackups, backupCvData: backupCvData };')();
 
 function assert(cond, msg) { if (!cond) { console.error('FAIL: ' + msg); process.exit(1); } }
 const tick = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
@@ -121,7 +121,10 @@ assert(api.renameVersion(idB, '  ') === false, '空重命名拒绝');
 assert(api.renameVersion(idB, 'B改名') === true && api.loadVersionIndex()[0].name === 'B改名', '重命名生效');
 const idC = api.duplicateVersion(idA);
 await tick(); await tick();
-assert(idC && api.loadVersionIndex()[0].name === 'A版 副本' || api.loadVersionIndex()[0].name === '默认简历 副本', '复制版本名加 副本');
+// ponytail: &&/|| 优先级拆行断言 (review nit#18) — 原写法 a && b || c 读不出意图.
+assert(!!idC, 'duplicateVersion 返回新 id');
+const dupName = api.loadVersionIndex()[0].name;
+assert(dupName === 'A版 副本' || dupName === '默认简历 副本', '复制版本名加 副本, 实际 ' + dupName);
 freshStorage();
 await api.loadCvData();
 await tick();
@@ -170,4 +173,74 @@ assert(api.loadAvatar() === null, 'clearAvatar 清当前版本');
 api.saveAvatar('data:bbb'); // 过渡兼容: 单参调用
 assert(localStorage.getItem('__cv_avatar_' + v1) === 'data:bbb', 'saveAvatar(base64) 新签名');
 
-console.log('versions-store self-check OK (40 assertions)');
+// ---- 13. 导出隔离 (review 测试缺口): exportPayload 只含当前版本当前语言 cvData ----
+freshStorage();
+await api.loadCvData();
+await tick();
+const idX = api.loadVersionIndex()[0].id;
+api.setCvData({ schemaVersion: '2026-08-19', profile: { name: 'X版', avatar: 'data:image/png;base64,BIG' }, sections: [] });
+api.saveCvData();
+localStorage.setItem('cv_prefs', JSON.stringify({ uiLang: 'zh', llm: { format: 'openai', apiKey: 'sk-secret' } })); // 偏好+Key 绝不进导出
+const idY = api.createVersion('Y版', idX);
+await tick(); await tick();
+api.ensureEnVariant(idY); // en 槽 + en_meta 也不进导出
+api.setCvData({ schemaVersion: '2026-08-19', profile: { name: 'Y中文版' }, sections: [{ type: 'experience', items: [{ company: '乙公司' }] }] });
+api.saveCvData();
+const payload = api.exportPayload();
+const pstr = JSON.stringify(payload);
+assert(payload.profile && payload.profile.avatar === '', '导出头像置空');
+assert(JSON.stringify(payload) === JSON.stringify({ schemaVersion: '2026-08-19', profile: { name: 'Y中文版', avatar: '' }, sections: [{ type: 'experience', items: [{ company: '乙公司' }] }] }), '导出载荷 = 当前 cvData 去头像, 实际 ' + pstr);
+assert(pstr.indexOf('sk-secret') < 0 && pstr.indexOf('X版') < 0 && pstr.indexOf('glossary') < 0 && pstr.indexOf('uiLang') < 0, '导出不含 apiKey/其他版本/en_meta/prefs');
+
+// ---- 14. deleteVersion 连带清理 (review 测试缺口): 备份条目过滤/头像键删除/active 重指 ----
+freshStorage();
+await api.loadCvData();
+await tick();
+const idA2 = api.loadVersionIndex()[0].id;
+api.setCvData({ schemaVersion: '2026-08-19', profile: { name: '甲' }, sections: [] });
+api.saveCvData();
+const idB2 = api.createVersion('乙', idA2);
+await tick(); await tick();
+localStorage.setItem('__cv_avatar_' + idA2, 'data:a');
+localStorage.setItem('__cv_avatar_' + idB2, 'data:b');
+localStorage.setItem('cv_backups', JSON.stringify([
+  { ts: '2026-01-01T00:00:00.000Z', reason: 'auto', versionId: idA2, lang: 'zh', data: { profile: {}, sections: [] } },
+  { ts: '2026-01-02T00:00:00.000Z', reason: 'auto', versionId: idB2, lang: 'zh', data: { profile: {}, sections: [] } }
+]));
+assert(api.getActive().id === idB2, 'createVersion 后 active 是新版本');
+assert(api.deleteVersion(idB2) === true, '删 active 版本成功');
+const bl2 = api.loadBackups();
+assert(bl2.length === 1 && bl2[0].versionId === idA2, '被删版本的备份条目过滤掉');
+assert(localStorage.getItem('__cv_avatar_' + idB2) === null && localStorage.getItem('__cv_avatar_' + idA2) === 'data:a', '头像键只删被删版本的');
+assert(localStorage.getItem(api.dataKeyOf(idB2, 'zh')) === null, '数据键删除');
+assert(api.loadVersionIndex().length === 1 && api.loadVersionIndex()[0].id === idA2, '索引只剩甲');
+assert(api.getActive().id === idA2 && api.getActive().lang === 'zh', 'active 重指索引第一个');
+assert(api.deleteVersion(idA2) === false, '最后一个版本禁止删');
+
+// ---- 15. ensureEnVariant quota 回滚 (review minor#7): 索引写库在 try 内, catch 清半成品 en 键 ----
+let failKey = null;
+freshStorage(function (k) { return k === failKey; });
+await api.loadCvData();
+await tick();
+const idQ = api.loadVersionIndex()[0].id;
+failKey = 'cv_versions'; // 索引写失败
+api.ensureEnVariant(idQ);
+assert(api.loadVersionIndex()[0].langs.join(',') === 'zh', '索引写失败 → langs 不含 en');
+assert(localStorage.getItem(api.dataKeyOf(idQ, 'en')) === null && localStorage.getItem(api.enMetaKeyOf(idQ)) === null, '索引写失败 → 半成品 en 键已清');
+failKey = api.dataKeyOf(idQ, 'en'); // en 数据键写失败
+api.ensureEnVariant(idQ);
+assert(api.loadVersionIndex()[0].langs.join(',') === 'zh', 'en 键写失败 → 索引不动 (无孤儿)');
+assert(localStorage.getItem(api.enMetaKeyOf(idQ)) === null, 'en 键写失败 → meta 未残留');
+failKey = null;
+api.ensureEnVariant(idQ);
+assert(api.loadVersionIndex()[0].langs.join(',') === 'zh,en', '恢复后 ensure 正常');
+
+// ---- 16. __cv_avatar_default 老槽迁移 (review minor#13→task#10) ----
+freshStorage();
+localStorage.setItem('cv_data', legacy);
+localStorage.setItem('__cv_avatar_default', 'data:legacy-default');
+api.migrateLegacyToVersions();
+assert(localStorage.getItem('__cv_avatar_v_default') === 'data:legacy-default', '__cv_avatar_default 老槽搬进 v_default');
+assert(localStorage.getItem('__cv_avatar_default') === null, '老 default 槽删除');
+
+console.log('versions-store self-check OK (68 assertions)');

@@ -3,8 +3,12 @@
    =========================================================== */
 function buildEditorForm() {
   if (!cvData) return; const ec = document.getElementById('editorContent'); if (!ec) return;
+  // ponytail: en 槽「只读派生物」契约 (review major#2 短期方案) — en 视图下编辑器顶部常驻提示条:
+  // 手改 en 会在下次翻译时被 buildEnData 全量物化覆盖, 专有名词引导去术语表.
+  const enBanner = (typeof activeLang === 'function' && activeLang() === 'en')
+    ? '<div class="en-derived-banner">' + esc(t('editor.enDerivedBanner')) + '</div>' : '';
   // ponytail: data-profile-heading 标记替代「h3 文本 === 个人信息」字面量比较 (scrollPreviewToSection) — 界面语言切换后仍命中.
-  let hh = buildEditorPrefs() + buildEditorLlm() + '<div class="editor-section"><h3 data-profile-heading>' + t('editor.profile') + ' <button type="button" class="module-style-btn" data-style-modal="profile" aria-label="' + t('editor.profileStyleTitle') + '" title="' + t('editor.styleConfig') + '">⚙</button></h3>' + buildProfileFields(cvData.profile) + '</div>';
+  let hh = enBanner + buildEditorPrefs() + buildEditorLlm() + '<div class="editor-section"><h3 data-profile-heading>' + t('editor.profile') + ' <button type="button" class="module-style-btn" data-style-modal="profile" aria-label="' + t('editor.profileStyleTitle') + '" title="' + t('editor.styleConfig') + '">⚙</button></h3>' + buildProfileFields(cvData.profile) + '</div>';
   (cvData.sections || []).forEach(function (sec, idx) { hh += buildEditorSectionForm(sec, idx); });
   hh += '<div class="editor-add-section"><button type="button" class="editor-add-btn" id="addSectionBtn">' + t('editor.addSection') + '</button><div class="add-section-menu" id="addSectionMenu" hidden>' + Object.keys(SECTION_CONFIG).map(function (tp) { return '<button type="button" class="dropdown-item" data-add-type="' + tp + '">' + esc(defaultModuleTitle(tp) || tp) + '</button>'; }).join('') + '</div></div>';
   ec.innerHTML = hh;
@@ -107,7 +111,7 @@ function buildEditorPrefs() {
   return '<div class="editor-section editor-section-prefs"><h3>' + t('editor.pagePrefs') + '</h3><div class="prefs-row"><div class="editor-field"><label>' + t('editor.theme') + '</label><select id="prefTheme">' + to + '</select></div><div class="editor-field"><label>' + t('editor.fontSize') + '</label><select id="prefFontSize">' + so + '</select></div><div class="editor-field"><label>' + t('editor.fontFamily') + '</label><select id="prefFontFamily">' + fo + '</select></div><div class="editor-field"><label>' + t('editor.uiLang') + '</label><select id="prefUiLang">' + uo + '</select></div></div><p class="prefs-hint">' + t('editor.printHint') + '</p></div>';
 }
 
-/* ---- AI 翻译配置面板 (任务5 — 本期只做 UI+存储, 管线下一阶段 site/js/llm.js 接线) ---- */
+/* ---- AI 翻译配置面板 (管线已接线 site/js/llm.js; 本块只管 UI 与 cv_prefs.llm 偏好存储) ---- */
 // ponytail: provider 预设两项 (design-llm-translate §0 CORS 结论) — openai=兼容端点默认 DeepSeek, claude=官方直连.
 // OpenAI 官方不发 CORS 头不可浏览器直连, 不给预设; 用户可自填任何兼容网关.
 const LLM_PRESETS = {
@@ -126,7 +130,8 @@ function buildEditorLlm() {
     '<div class="editor-field"><label>' + t('editor.llmModel') + '</label><input type="text" id="llmModel" value="' + esc(c.model || '') + '" placeholder="' + esc(ph.model) + '"></div>' +
     '<div class="editor-field"><label>' + t('editor.llmKey') + '</label><input type="password" id="llmApiKey" value="' + esc(c.apiKey || '') + '" autocomplete="off">' +
     '<p class="prefs-hint">' + t('editor.llmKeyHint') + '</p></div>' +
-    '<div class="llm-actions"><button type="button" class="editor-btn" id="llmGlossaryBtn">' + t('editor.llmGlossary') + '</button>' +
+    '<div class="llm-actions"><button type="button" class="editor-btn" id="llmTestBtn">' + t('editor.llmTest') + '</button>' +
+    '<button type="button" class="editor-btn" id="llmGlossaryBtn">' + t('editor.llmGlossary') + '</button>' +
     '<button type="button" class="editor-btn primary" id="llmTranslateBtn">' + t('editor.llmTranslate') + '</button></div></div>';
 }
 // ponytail: 空值省略 — 四项全空且 format 是默认 openai 时 llm 整个置 null (与 loadPrefs 归一对称).
@@ -162,6 +167,7 @@ function bindI18nPrefEvents() {
   });
   const gb = document.getElementById('llmGlossaryBtn'); if (gb) gb.addEventListener('click', openGlossaryPanel);
   const tb2 = document.getElementById('llmTranslateBtn'); if (tb2) tb2.addEventListener('click', startEnTranslation);
+  const cb2 = document.getElementById('llmTestBtn'); if (cb2) cb2.addEventListener('click', llmTestConnection);
 }
 // ponytail: LLM 管线钩子 — 实现在 site/js/llm.js (llmStartTranslation/llmOpenGlossaryPanel), 按钮 id 与函数名即接口.
 function startEnTranslation() { llmStartTranslation(); }
