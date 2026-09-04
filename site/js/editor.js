@@ -54,11 +54,11 @@ function buildEditorSectionForm(sec, idx) {
   hh += '<button type="button" class="module-action-btn" data-action="move-section-down" data-index="' + idx + '" title="' + t('editor.moveDown') + '"' + (idx === (cvData.sections || []).length - 1 ? ' disabled' : '') + '>↓</button>';
   hh += '<button type="button" class="module-action-btn module-action-remove" data-action="remove-section" data-index="' + idx + '" title="' + t('editor.removeSection') + '">×</button>';
   hh += '</div></div>';
-  hh += '<div class="editor-module-body">';
+  hh += '<div class="editor-module-body"><div class="editor-module-body-inner">';
   hh += '<div class="editor-field"><label>' + t('editor.sectionTitle') + '</label><input type="text" name="sectionTitle.' + idx + '" value="' + esc(sec.title || '') + '" placeholder="' + esc(defaultModuleTitle(sec.type)) + '"></div>';
   if (cfg.contentField && cfg.editorContent) { hh += cfg.editorContent(cfg.contentField === 'items' ? (sec.items || []) : (sec.content || '')).replace(/\{idx\}/g, idx); }
   else if (cfg.fields && cfg.fields.length > 0) { (sec.items || []).forEach(function (item, iIdx) { hh += buildItemCard(idx, iIdx, cfg.fields, item); }); hh += '<button type="button" class="editor-add-btn" data-add-item="' + idx + '">' + t('editor.addItem') + '</button>'; }
-  hh += '</div></div>';
+  hh += '</div></div></div>';
   return hh;
 }
 
@@ -97,9 +97,9 @@ function buildItemCard(si, ii, fields, item) {
   hh += '<button type="button" class="item-action-btn" data-action="move-item-down" data-section-index="' + si + '" data-item-index="' + ii + '" title="' + t('editor.moveDown') + '">↓</button>';
   hh += '<button type="button" class="item-action-btn" data-action="copy-item" data-section-index="' + si + '" data-item-index="' + ii + '" title="' + t('editor.copyItem') + '">⧉</button>';
   hh += '<button type="button" class="editor-item-remove" data-section-index="' + si + '" data-item-index="' + ii + '" aria-label="' + t('editor.removeItem') + '">×</button></div></div>';
-  hh += '<div class="editor-item-content">';
+  hh += '<div class="editor-item-content"><div class="editor-item-content-inner">';
   fields.forEach(function (f) { hh += '<div class="editor-field"><label>' + esc(f.lk ? t(f.lk) : f.l) + '</label>' + renderItemFieldInput(f, item[f.n], 'item.' + si + '.' + ii + '.' + f.n) + '</div>'; });
-  hh += '</div></div>';
+  hh += '</div></div></div>';
   return hh;
 }
 

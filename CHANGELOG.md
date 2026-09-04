@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **外壳 UI 精化 (Notion/Linear 风, 只动编辑器/工具栏/弹窗不动纸面)**: 新增外壳设计令牌 (hairline 边框/中性灰阶/阴影三级/统一 160ms ease-out/焦点环); 页面设置蓝块→中性灰块, 模块蓝条→hairline, 模块标签/条目头→中性灰; 按钮三态 (hover/active/focus-visible 键盘可达); primary hover 改 color-mix 调暗当前主题 accent (原硬编码 #1d4ed8 只适配蓝主题); toast 收敛为深灰底+3px 语义色条; 弹窗加 fade+scale 开合动画, 下拉菜单加滑入动画.
+- **折叠动画**: 模块/条目折叠从 display:none 硬切改 grid-template-rows 平滑收放 (inner 包裹层), visibility 延迟切换防动画中可聚焦; 折叠记忆/回放逻辑不变.
+- **动效护栏**: prefers-reduced-motion 全部动画归零; @media print 禁动画 (防动画中截帧撕裂分页).
+
+
 ### Added
 
 - **多版本管理**: 按岗位各出一份简历, 版本间数据隔离; 版本栏切换器 (版本 select × 中/EN toggle) + ⚙ 管理面板 (新建/重命名/复制/删除); 老 cv_data 单槽首启无感迁移为「默认简历」(幂等三态+失败回退).
