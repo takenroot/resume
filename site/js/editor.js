@@ -3,6 +3,7 @@
    =========================================================== */
 function buildEditorForm() {
   if (!cvData) return; const ec = document.getElementById('editorContent'); if (!ec) return;
+  const savedScrollTop = ec.scrollTop; // ponytail: 重建保滚动 — 拖拽/移动/增删触发的整表单重建不跳回顶部.
   // ponytail: en 槽「只读派生物」契约 (review major#2 短期方案) — en 视图下编辑器顶部常驻提示条:
   // 手改 en 会在下次翻译时被 buildEnData 全量物化覆盖, 专有名词引导去术语表.
   const enBanner = (typeof activeLang === 'function' && activeLang() === 'en')
@@ -12,6 +13,7 @@ function buildEditorForm() {
   (cvData.sections || []).forEach(function (sec, idx) { hh += buildEditorSectionForm(sec, idx); });
   hh += '<div class="editor-add-section"><button type="button" class="editor-add-btn" id="addSectionBtn">' + t('editor.addSection') + '</button><div class="add-section-menu" id="addSectionMenu" hidden>' + Object.keys(SECTION_CONFIG).map(function (tp) { return '<button type="button" class="dropdown-item" data-add-type="' + tp + '">' + esc(defaultModuleTitle(tp) || tp) + '</button>'; }).join('') + '</div></div>';
   ec.innerHTML = hh;
+  ec.scrollTop = savedScrollTop;
   restoreCollapseState();
   const ab = document.getElementById('addSectionBtn'), am = document.getElementById('addSectionMenu');
   if (ab && am) { ab.addEventListener('click', function (e) { e.stopPropagation(); am.hidden = !am.hidden; }); am.querySelectorAll('[data-add-type]').forEach(function (b) { b.addEventListener('click', function () { collectFormData(); cvData.sections.push(getDefaultSection(b.dataset.addType)); buildEditorForm(); }); }); }
@@ -436,11 +438,11 @@ function closeEditor() { const ep = document.getElementById('editorPanel'), mb =
 function toggleEditor() { const ep = document.getElementById('editorPanel'); if (!ep) return; if (ep.classList.contains('is-open')) closeEditor(); else openEditor(); }
 function closeAllDropdowns() { document.querySelectorAll('.dropdown.open').forEach(function (d) { d.classList.remove('open'); }); const m = document.getElementById('addSectionMenu'); if (m) m.hidden = true; }
 
-function moveSection(idx, dir) { collectFormData(); const ni = idx + dir; if (ni < 0 || ni >= cvData.sections.length) return; const t = cvData.sections[idx]; cvData.sections[idx] = cvData.sections[ni]; cvData.sections[ni] = t; saveCvData(); buildEditorForm(); }
+function moveSection(idx, dir) { collectFormData(); const ni = idx + dir; if (ni < 0 || ni >= cvData.sections.length) return; const t = cvData.sections[idx]; cvData.sections[idx] = cvData.sections[ni]; cvData.sections[ni] = t; saveCvData(); buildEditorForm(); renderCv(); syncResumeLayout(); }
 function removeSection(idx) { collectFormData(); if (!confirm(t('confirm.removeSection'))) return; cvData.sections.splice(idx, 1); saveCvData(); buildEditorForm(); }
 function addItem(idx) { collectFormData(); const s = cvData.sections[idx]; if (!s) return; if (!s.items) s.items = []; s.items.push(getDefaultItem(s.type)); saveCvData(); buildEditorForm(); }
 function removeItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if (!s || !s.items) return; if (!confirm(t('confirm.removeItem'))) return; s.items.splice(ii, 1); saveCvData(); buildEditorForm(); }
-function moveItem(si, ii, dir) { collectFormData(); const items = (cvData.sections[si] || {}).items; if (!items) return; const ni = ii + dir; if (ni < 0 || ni >= items.length) return; const t = items[ii]; items[ii] = items[ni]; items[ni] = t; saveCvData(); buildEditorForm(); }
+function moveItem(si, ii, dir) { collectFormData(); const items = (cvData.sections[si] || {}).items; if (!items) return; const ni = ii + dir; if (ni < 0 || ni >= items.length) return; const t = items[ii]; items[ii] = items[ni]; items[ni] = t; saveCvData(); buildEditorForm(); renderCv(); syncResumeLayout(); }
 function copyItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if (!s || !s.items) return; const clone = JSON.parse(JSON.stringify(s.items[ii])); s.items.splice(ii + 1, 0, clone); saveCvData(); buildEditorForm(); }
 
 // ponytail: 新建模块不回填默认中文 title (design-i18n-audit §4.2) — title 空即缺省, 渲染/编辑器按内容语言出 module.*.
@@ -461,14 +463,25 @@ function onDragStart(ev) {
   ev.dataTransfer.effectAllowed = 'move';
   ev.dataTransfer.setData('text/plain', ''); // ponytail: Firefox 不 setData 不起拖.
 }
+function dndClearIndicators() { document.querySelectorAll('.drag-over-top, .drag-over-bottom').forEach(function (el) { el.classList.remove('drag-over-top', 'drag-over-bottom'); }); }
+// ponytail: 落点换算收敛一处 — dragover 亮线判断与 drop 实际重排共用, 防两处规则漂移.
+// 落点 == 源当前位置 (源卡自身上/下方、相邻原位) 返回 from, 调用方据此不亮线/不重排.
+function dndResolveTarget(card, after) {
+  if (dndSrc.kind === 'section') return { from: dndSrc.si, to: dndInsertIndex(dndSrc.si, parseInt(card.dataset.sectionIndex, 10), after, (cvData.sections || []).length) };
+  const items = ((cvData.sections || [])[dndSrc.si] || {}).items || [];
+  return { from: dndSrc.ii, to: dndInsertIndex(dndSrc.ii, parseInt(card.dataset.itemIndex, 10), after, items.length) };
+}
 function onDragOver(ev) {
   if (!dndSrc) return;
-  const card = dndCard(ev.target, dndSrc.kind); if (!card) return;
-  // 条目拖同模块内: 目标条目必须同 section; 模块拖不落在条目上 (closest 命中的是模块壳).
+  const card = dndCard(ev.target, dndSrc.kind);
+  // 落在空隙/源卡/原位: 不亮线不允许 drop — 原位 no-op 亮线会让用户以为「拖这能生效」.
+  if (!card) { dndClearIndicators(); return; }
   const si = parseInt(card.dataset.sectionIndex, 10);
-  if (dndSrc.kind === 'item' && si !== dndSrc.si) return;
+  if (dndSrc.kind === 'item' && si !== dndSrc.si) { dndClearIndicators(); return; }
   const r = card.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
-  document.querySelectorAll('.drag-over-top, .drag-over-bottom').forEach(function (el) { el.classList.remove('drag-over-top', 'drag-over-bottom'); });
+  const tgt = dndResolveTarget(card, after);
+  if (tgt.to === tgt.from) { dndClearIndicators(); return; }
+  dndClearIndicators();
   card.classList.add(after ? 'drag-over-bottom' : 'drag-over-top');
   ev.dataTransfer.dropEffect = 'move';
   ev.preventDefault(); // ponytail: 不 preventDefault 浏览器禁止 drop.
@@ -480,15 +493,12 @@ function onDrop(ev) {
   if (dndSrc.kind === 'item' && si !== dndSrc.si) { dndCleanup(); return; }
   ev.preventDefault();
   const r = card.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
+  const tgt = dndResolveTarget(card, after);
+  if (tgt.to === tgt.from) { dndCleanup(); return; } // 原位 drop 静默短路, 不重建不闪烁
   collectFormData();
-  if (dndSrc.kind === 'section') {
-    const to = dndInsertIndex(dndSrc.si, si, after, cvData.sections.length);
-    reorderArray(cvData.sections, dndSrc.si, to);
-  } else {
-    const items = cvData.sections[dndSrc.si].items, ii = parseInt(card.dataset.itemIndex, 10);
-    reorderArray(items, dndSrc.ii, dndInsertIndex(dndSrc.ii, ii, after, items.length));
-  }
-  dndCleanup(); saveCvData(); buildEditorForm();
+  if (dndSrc.kind === 'section') reorderArray(cvData.sections, tgt.from, tgt.to);
+  else reorderArray(cvData.sections[dndSrc.si].items, tgt.from, tgt.to);
+  dndCleanup(); saveCvData(); buildEditorForm(); renderCv(); syncResumeLayout(); // ponytail: 拖拽重排实时刷预览 (此前只存数据, 要等下一次输入事件才渲染).
 }
 function bindEditorEvents() {
   document.getElementById('closeEditor') && document.getElementById('closeEditor').addEventListener('click', closeEditor);

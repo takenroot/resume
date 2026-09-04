@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 拖拽排序指示线误导: 源卡自身与「原位落点」(拖回当前位置) 不再亮线也不允许 drop — 此前原位亮线但不生效, 感知像坏了; dragover/drop 落点换算收敛到单一函数 dndResolveTarget 防规则漂移; 原位 drop 短路不重建表单.
+- 拖拽/↑↓ 移动后预览不实时刷新: 三处重排 (onDrop/moveSection/moveItem) 补 renderCv+syncResumeLayout (此前只存数据, 要等下一次输入事件才渲染).
+- 编辑器表单重建丢滚动位置: buildEditorForm 重建前记 scrollTop 重建后恢复 (拖拽/移动/增删不再跳回顶部).
+
 ### Changed
 
 - **外壳 UI 精化 (Notion/Linear 风, 只动编辑器/工具栏/弹窗不动纸面)**: 新增外壳设计令牌 (hairline 边框/中性灰阶/阴影三级/统一 160ms ease-out/焦点环); 页面设置蓝块→中性灰块, 模块蓝条→hairline, 模块标签/条目头→中性灰; 按钮三态 (hover/active/focus-visible 键盘可达); primary hover 改 color-mix 调暗当前主题 accent (原硬编码 #1d4ed8 只适配蓝主题); toast 收敛为深灰底+3px 语义色条; 弹窗加 fade+scale 开合动画, 下拉菜单加滑入动画.
