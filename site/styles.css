@@ -1605,6 +1605,200 @@ button.identity-pill:hover {
   margin-left: 4px;
 }
 
+/* ========== 版本×语言切换器 (首页) ========== */
+/* ponytail: 与 .floating-toolbar 同族悬浮 chrome, 固定在左下 (缩放工具在右下), 打印/移动端隐藏规则见下.
+   级联约束: 本区块必须位于「打印样式 / 响应式」两节之前 — 同优先级后者胜, 放后面 @media print 的
+   display:none 会被这里的 display:flex 盖掉 (版本栏/工具栏会打进 PDF). 新增悬浮 chrome 样式同样放这里. */
+.version-bar {
+  position: fixed;
+  left: 28px;
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  z-index: 100;
+}
+
+.version-bar select {
+  max-width: 180px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft, #dbe3ec);
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--text-main, #1f2937);
+  font-size: 13px;
+}
+
+.lang-toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.lang-toggle button {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft, #475569);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lang-toggle button:hover {
+  background: var(--accent-light, #eff6ff);
+  color: var(--accent, #0ea5e9);
+}
+
+.lang-toggle button.is-active {
+  background: var(--accent, #0ea5e9);
+  color: #fff;
+}
+
+/* ponytail: EN 槽位不存在时的「生成英文版」占位态 — 虚线框示意「还没生成」, 点击只给引导 toast. */
+.lang-toggle button.is-placeholder {
+  border-style: dashed;
+  border-color: var(--line-soft, #dbe3ec);
+  white-space: nowrap;
+}
+
+/* ---- 备份列表 (data.js showBackupList, 内联样式已收口到这里) ---- */
+.backup-list {
+  padding: 8px 16px;
+  border-top: 1px solid var(--line-soft, #e5e7eb);
+  font-size: 12px;
+}
+
+.backup-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.backup-list-btn {
+  font-size: 12px;
+  padding: 2px 10px;
+}
+
+/* ---- AI 翻译面板按钮行 ---- */
+.llm-actions {
+  display: flex;
+  flex-wrap: wrap; /* ponytail: 英文界面按钮文案长, 窄屏编辑器防溢出. */
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---- 术语表 / 隐私确认弹窗 (骨架复用 .style-modal, llm.js) ---- */
+.glossary-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.glossary-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft, #dbe3ec);
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.glossary-row .module-action-remove {
+  flex: none;
+}
+
+/* ---- 版本管理面板 (renderer.js openVersionManager, 骨架复用 .style-modal) ---- */
+.vm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft, #e5e7eb);
+}
+.vm-row:last-child {
+  border-bottom: 0;
+}
+.vm-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.vm-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.vm-btn {
+  font-size: 12px;
+  padding: 2px 10px;
+}
+#vmNewName {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft, #dbe3ec);
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+/* ponytail: 版本栏 ⚙ 管理入口 — 与 lang-toggle 按钮同族, 弱化边框. */
+#versionManageBtn {
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft, #475569);
+  font-size: 13px;
+  cursor: pointer;
+}
+#versionManageBtn:hover {
+  background: var(--accent-light, #eff6ff);
+  color: var(--accent, #0ea5e9);
+}
+
+/* ponytail: en 槽「只读派生物」常驻提示条 (editor.js buildEditorForm, review major#2 短期方案). */
+.en-derived-banner {
+  margin: 12px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ponytail: 翻译进度 toast 的取消按钮 (llm.js llmProgressToast, review#8). */
+.llm-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.llm-cancel-btn {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 /* ========== 打印样式 ========== */
 
 @media print {
@@ -1691,7 +1885,10 @@ button.identity-pill:hover {
     display: none;
   }
 
-  .editor-panel {
+  /* ponytail: 弹窗开着 Ctrl+P 不能打进 PDF — styleModal 系 (版本管理/隐私确认/术语表/样式配置) + 头像裁剪. */
+  .editor-panel,
+  .style-modal,
+  #avatarCropModal {
     display: none !important;
   }
 }
@@ -1878,195 +2075,5 @@ button.identity-pill:hover {
   .editor-footer {
     padding: 12px 18px;
   }
-}
-/* ========== 版本×语言切换器 (首页) ========== */
-/* ponytail: 与 .floating-toolbar 同族悬浮 chrome, 固定在左下 (缩放工具在右下), 打印/移动端隐藏规则见下. */
-.version-bar {
-  position: fixed;
-  left: 28px;
-  bottom: 28px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
-  z-index: 100;
-}
-
-.version-bar select {
-  max-width: 180px;
-  padding: 6px 8px;
-  border: 1px solid var(--line-soft, #d1d5db);
-  border-radius: 8px;
-  background: #f8fafc;
-  color: var(--text-main, #0f172a);
-  font-size: 13px;
-}
-
-.lang-toggle {
-  display: flex;
-  gap: 4px;
-}
-
-.lang-toggle button {
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-soft, #475569);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.lang-toggle button:hover {
-  background: var(--accent-light, #eff6ff);
-  color: var(--accent, #0ea5e9);
-}
-
-.lang-toggle button.is-active {
-  background: var(--accent, #0ea5e9);
-  color: #fff;
-}
-
-/* ponytail: EN 槽位不存在时的「生成英文版」占位态 — 虚线框示意「还没生成」, 点击只给引导 toast. */
-.lang-toggle button.is-placeholder {
-  border-style: dashed;
-  border-color: var(--line-soft, #d1d5db);
-  white-space: nowrap;
-}
-
-/* ---- 备份列表 (data.js showBackupList, 内联样式已收口到这里) ---- */
-.backup-list {
-  padding: 8px 16px;
-  border-top: 1px solid var(--line-soft, #e5e7eb);
-  font-size: 12px;
-}
-
-.backup-list-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 0;
-}
-
-.backup-list-btn {
-  font-size: 12px;
-  padding: 2px 10px;
-}
-
-/* ---- AI 翻译面板按钮行 ---- */
-.llm-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-/* ---- 术语表 / 隐私确认弹窗 (骨架复用 .style-modal, llm.js) ---- */
-.glossary-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.glossary-row input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--line-soft, #d1d5db);
-  border-radius: 6px;
-  font-size: 13px;
-  font-family: inherit;
-}
-.glossary-row .module-action-remove {
-  flex: none;
-}
-
-/* ---- 版本管理面板 (renderer.js openVersionManager, 骨架复用 .style-modal) ---- */
-.vm-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line-soft, #e5e7eb);
-}
-.vm-row:last-child {
-  border-bottom: 0;
-}
-.vm-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-}
-.vm-actions {
-  display: flex;
-  gap: 6px;
-  flex: none;
-}
-.vm-btn {
-  font-size: 12px;
-  padding: 2px 10px;
-}
-#vmNewName {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--line-soft, #d1d5db);
-  border-radius: 6px;
-  font-size: 13px;
-  font-family: inherit;
-}
-
-/* ponytail: 版本栏 ⚙ 管理入口 — 与 lang-toggle 按钮同族, 弱化边框. */
-#versionManageBtn {
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-soft, #475569);
-  font-size: 13px;
-  cursor: pointer;
-}
-#versionManageBtn:hover {
-  background: var(--accent-light, #eff6ff);
-  color: var(--accent, #0ea5e9);
-}
-
-/* ponytail: en 槽「只读派生物」常驻提示条 (editor.js buildEditorForm, review major#2 短期方案). */
-.en-derived-banner {
-  margin: 12px 16px 0;
-  padding: 8px 12px;
-  border: 1px solid #fde68a;
-  border-radius: 8px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* ponytail: 翻译进度 toast 的取消按钮 (llm.js llmProgressToast, review#8). */
-.llm-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.llm-cancel-btn {
-  flex: none;
-  padding: 1px 8px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  cursor: pointer;
 }
 

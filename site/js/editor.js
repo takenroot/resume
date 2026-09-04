@@ -148,7 +148,7 @@ function collectLlmConfig() {
 function bindI18nPrefEvents() {
   const ul = document.getElementById('prefUiLang');
   // ponytail: 界面语言切换 — chrome 走 applyUiI18n 重扫 data-i18n, 编辑器动态内容必须重建表单才换 label;
-  // renderCv 不需要重跑 (内容语言没变), 但 buildEditorForm 会触发 liveSync 链路外重建, 这里手动补一次版本切换器刷新.
+  // renderCv 不需要重跑 (内容语言没变); 切换器文案随界面语言自愈 — select 的重建挂在 renderCv 钩子, liveSync 链路 50ms 内触发 (冒烟已验证).
   if (ul) ul.addEventListener('change', function () { cvPrefs.uiLang = ul.value === 'en' ? 'en' : 'zh'; savePrefs(); applyUiI18n(); buildEditorForm(); });
   ['llmProvider', 'llmBaseUrl', 'llmModel', 'llmApiKey'].forEach(function (id) {
     const el = document.getElementById(id); if (!el) return;

@@ -318,6 +318,7 @@ const I18N = {
     'render.expectTitle': '期望职位',
     'render.expectSalary': '期望薪资',
     'render.pageBanner': '第 {x} 页 / 共 {y} 页',
+    'render.pageBannerA11y': '分页信息',
     'render.continued': '（续）',
     /* ---- H. Markdown 导出头部 (内容语言, markdown.js 阶段消费) ---- */
     'md.profile': '个人信息',
@@ -626,6 +627,7 @@ const I18N = {
     'render.expectTitle': 'Target Role',
     'render.expectSalary': 'Expected Salary',
     'render.pageBanner': 'Page {x} of {y}',
+    'render.pageBannerA11y': 'Pagination',
     'render.continued': '(cont.)',
     'md.profile': 'Profile',
     'md.name': 'Name',

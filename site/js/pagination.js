@@ -6,7 +6,7 @@ const PAGINATION_OVERFLOW_TOLERANCE = 0;
 // ponytail: i18n 守卫 — 页面环境走内容语言 ct() (render.pageBanner/render.continued); 测试环境 (utils+pagination) 回落中文.
 function _pgCt(key, zh, vars) { return typeof ct === 'function' ? ct(key, vars) : zh; }
 
-function createPage(pn) { const rp = document.getElementById('resumePages'), p = cE('section', 'resume-page'); if (pn > 1) { p.classList.add('resume-page--continuation'); const b = cE('header', 'resume-page-banner'); b.setAttribute('aria-label', '分页信息'); b.innerHTML = '<span></span>'; p.appendChild(b); } const c = cE('div', 'resume-page-content'); p.appendChild(c); rp.appendChild(p); return { page: p, content: c, sections: new Map() }; }
+function createPage(pn) { const rp = document.getElementById('resumePages'), p = cE('section', 'resume-page'); if (pn > 1) { p.classList.add('resume-page--continuation'); const b = cE('header', 'resume-page-banner'); b.setAttribute('aria-label', _pgCt('render.pageBannerA11y', '分页信息')); b.innerHTML = '<span></span>'; p.appendChild(b); } const c = cE('div', 'resume-page-content'); p.appendChild(c); rp.appendChild(p); return { page: p, content: c, sections: new Map() }; }
 function cloneSectionShell(ss) { const s = ss.cloneNode(false); const hd = Array.from(ss.children).find(function (c) { return c.classList && c.classList.contains('section-heading'); }); if (hd) s.appendChild(hd.cloneNode(true)); const rl = ss.querySelector('[data-render-list]'); if (rl) s.appendChild(rl.cloneNode(false)); return s; }
 function ensureItemContainer(ps, ss, si) { if (ps.sections.has(si)) return ps.sections.get(si); const s = cloneSectionShell(ss); ps.content.appendChild(s); const ct = s.querySelector('[data-render-list]') || s; ps.sections.set(si, ct); return ct; }
 function isOverflowing(ps) { return ps.content.scrollHeight > ps.content.clientHeight + PAGINATION_OVERFLOW_TOLERANCE; }
@@ -43,7 +43,7 @@ function paginateResume() { const rs = document.getElementById('resumeSource'), 
     for (let j = 0; j < keep; j++) cLis[j].ul.removeChild(cLis[j].li);
     dropEmptyListSections(piece); dropEmptyListSections(cont);
     const h3 = cont.querySelector('.item-head h3');
-    if (h3) { const old = h3.querySelector('.item-cont-tag'); if (old) old.remove(); const t = cE('span', 'item-cont-tag'); t.textContent = _pgCt('render.continued', '（续）'); h3.appendChild(t); }
+    if (h3) { const old = h3.querySelector('.item-cont-tag'); if (old) old.remove(); const tagEl = cE('span', 'item-cont-tag'); tagEl.textContent = _pgCt('render.continued', '（续）'); h3.appendChild(tagEl); } // ponytail: tagEl 变量名避开遮蔽全局 i18n t().
     // ponytail: 续件瘦身 — 标签云/简介/链接是上页已读信息, 续页只留 标题(续) + 时间 + 剩余 bullet.
     Array.from(cont.querySelectorAll('.summary, .project-link, .item-subtitle.tag-list')).forEach(function (n) { n.remove(); });
     cp = createPage(pss.length + 1); pss.push(cp);

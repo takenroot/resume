@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **多版本管理**: 按岗位各出一份简历, 版本间数据隔离; 版本栏切换器 (版本 select × 中/EN toggle) + ⚙ 管理面板 (新建/重命名/复制/删除); 老 cv_data 单槽首启无感迁移为「默认简历」(幂等三态+失败回退).
+- **中英双语 (BYOK LLM 翻译)**: 版本级英文派生版 — OpenAI 兼容/Claude 双 adapter 浏览器直连 (key 只存本机, 配置在编辑器「页面设置 → AI 翻译」); 分块翻译 (2500字/20条双上限) + 术语表 (改动自动失效相关译文) + 源 hash 增量重译 + 隐私确认 + 断点续传 + 取消按钮 + 成本估算 + 测试连接; 英文版渲染自动适配 (Jan 2022 – Present 日期/枚举英译/模块默认英文标题, 自定义标题不翻); 首次切英文推荐一键隐藏照片/籍贯/出生日期.
+- **界面双语**: 编辑器界面中/英切换 (默认中文), 语言包 307 键 zh/en 对称 (i18n.js, t=界面/ct=内容 双通道).
+- 备份单槽→滚动 5 份 (恢复列表可选); SCHEMA_VERSION 启动时与 fields.json 自动对齐 (不一致响亮 toast); Markdown 模糊日期容错 (仅年份/中文年月/present 等) + 导入 warning 聚合; THEMES 默认键显式化 DEFAULT_THEME.
+- 自检新增 7 套件: versions-store (68 断言) / backup-rolling / date-fuzzy / i18n-render / llm-chunk / llm-flow / markdown-en (en 导出+回导 round-trip), 总 18 套件.
+
+### Fixed
+
+- 审查 round1 (docs/review-bilingual-round1.md) 修复: 版本管理补 UI 入口; en 槽只读派生物契约 (常驻提示条+导入/恢复风险明示); 分页页眉/「(续)」/Markdown 导出英文漏接线 (en md 可回导); 删默认中文 title 回填 (幂等 strip); 术语表竞态/隐私弹窗监听器泄漏/ensureEnVariant quota 半状态/翻译取消链路/enTrim 标记时机/__cv_avatar_default 老槽迁移.
+- 冒烟修复: styles.css 版本栏样式块级联顺序 (打印/移动端藏不住); 打印隐藏组补弹窗 (.style-modal/#avatarCropModal); 分页 banner aria-label 本地化.
+- Playwright 冒烟 7 场景 59 断言全过 (迁移/版本管理/界面 i18n/mock 翻译全链路/拖拽折叠回归/打印 CSS).
+
+
+### Added
+
 - **拖拽排序**: 模块/条目头部加 ⠿ 拖拽手柄 (HTML5 DnD, 零依赖), 拖动时落点指示线 (上/下沿 accent 色), drop 走 `reorderArray` 移动语义 (`dndInsertIndex` 换算指示线位置→目标下标); 条目限同模块内拖; ↑↓ 按钮保留作触屏/键盘兜底; 事件 document 级委托, innerHTML 重建不掉绑定.
 - **折叠状态记忆**: 编辑器模块/条目折叠状态以内容签名键 (`sec:type:title` / `it:模块签名:首字段值:同名序号`, utils.js `sectionSig`/`itemSigs`/`toggleSig`) 存 `cv_prefs.collapsed`, 表单重建/排序/刷新后 `restoreCollapseState` 回放; 改名/改首字段后签名失效自然展开, 不误折叠; 视图层偏好不进数据/导出.
 - 自检新增 `test/reorder-array.mjs` (重排+落点边界) 与 `test/collapse-persist.mjs` (签名生成/消歧/开关往返).
