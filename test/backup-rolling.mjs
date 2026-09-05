@@ -6,7 +6,7 @@ import { dirname, join } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'js');
 const src = ['utils.js', 'config.js', 'data.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
-const api = new Function(src + '; return { backupCvData: backupCvData, loadBackups: loadBackups, migrateLegacyBackup: migrateLegacyBackup, restoreBackupAt: restoreBackupAt, dataKeyOf: dataKeyOf, setCvData: function (d) { cvData = d; }, getCvData: function () { return cvData; } };')();
+const api = new Function(src + '; return { backupCvData: backupCvData, loadBackups: loadBackups, migrateLegacyBackup: migrateLegacyBackup, restoreBackupAt: restoreBackupAt, dataKeyOf: dataKeyOf, dataShapeSummary: dataShapeSummary, dataShapeLabel: dataShapeLabel, setCvData: function (d) { cvData = d; }, getCvData: function () { return cvData; } };')();
 
 function assert(cond, msg) { if (!cond) { console.error('FAIL: ' + msg); process.exit(1); } }
 
@@ -112,6 +112,18 @@ confirmAnswer = true; confirmMsg = '';
 api.restoreBackupAt(0);
 assert(confirmMsg.indexOf('该备份属于版本「乙版本」，将恢复到当前版本') === 0, '跨版本恢复 confirm 明示归属');
 assert(api.getCvData().profile.name === '乙的备份', '跨版本备份灌进当前槽位 (不复活别的版本)');
+
+// ---- 7b. 恢复 diff 预览 (backlog): dataShapeSummary 口径 + confirm 文案含当前/备份规模对比 ----
+const sh = api.dataShapeSummary({ profile: {}, sections: [{ type: 'experience', items: [{}, {}] }, { type: 'summary', items: ['a'] }, { type: 'text', content: 'x' }] });
+assert(sh.sections === 3 && sh.items === 3, '规模口径: 模块 3 (含无 items 的 text), 条目 3 (summary 文本行算条目), 实际 ' + JSON.stringify(sh));
+assert(api.dataShapeSummary(null).sections === 0 && api.dataShapeSummary({}).items === 0, '空数据不炸');
+assert(api.dataShapeLabel({ sections: [{ items: [{}] }] }) === '1 模块 · 1 条目', 'zh 摘要文案 (测试环境 _dt 兜底), 实际 ' + api.dataShapeLabel({ sections: [{ items: [{}] }] }));
+freshStorage(); seedActive();
+api.setCvData({ schemaVersion: '2026-08-19', profile: { name: '当前' }, sections: [{ type: 'experience', items: [{}] }] });
+localStorage.setItem('cv_backups', JSON.stringify([{ ts: '2026-02-01T00:00:00.000Z', reason: 'auto', versionId: 'v_a', lang: 'zh', data: { schemaVersion: '2026-08-19', profile: { name: '备份' }, sections: [{ type: 'experience', items: [{}, {}] }, { type: 'skills', items: [{}] }] } }]));
+confirmAnswer = true; confirmMsg = '';
+api.restoreBackupAt(0);
+assert(confirmMsg.indexOf('当前：1 模块 · 1 条目') >= 0 && confirmMsg.indexOf('备份：2 模块 · 3 条目') >= 0, 'confirm 含当前→备份规模对比, 实际 ' + confirmMsg);
 
 // ---- 8. 空列表/坏索引 → 提示不炸 ----
 freshStorage(); seedActive();

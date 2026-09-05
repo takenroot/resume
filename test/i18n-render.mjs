@@ -10,7 +10,9 @@ globalThis.activeLang = function () { return stubLang; };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'js');
 const src = ['i18n.js', 'utils.js', 'config.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
-const api = new Function(src + '; return { I18N: I18N, tIn: tIn, t: t, ct: ct, ctEnum: ctEnum, contentLang: contentLang, fmtDate: fmtDate, fmtDateRange: fmtDateRange, computeAge: computeAge, codeLabel: codeLabel, defaultModuleTitle: defaultModuleTitle, sectionDisplayTitle: sectionDisplayTitle, jobTypeLabel: jobTypeLabel, SECTION_CONFIG: SECTION_CONFIG };')();
+const api = new Function(src + '; return { I18N: I18N, tIn: tIn, t: t, ct: ct, ctEnum: ctEnum, contentLang: contentLang, invalidateLangCache: invalidateLangCache, fmtDate: fmtDate, fmtDateRange: fmtDateRange, computeAge: computeAge, codeLabel: codeLabel, defaultModuleTitle: defaultModuleTitle, sectionDisplayTitle: sectionDisplayTitle, jobTypeLabel: jobTypeLabel, SECTION_CONFIG: SECTION_CONFIG };')();
+// ponytail: contentLang 有渲染期缓存 (review nit#19) — stub 切语言后必须手动失效, 与 data.js 写 cv_active 调钩子同约定.
+function switchLang(l) { stubLang = l; api.invalidateLangCache(); }
 
 function assert(cond, msg) { if (!cond) { console.error('FAIL: ' + msg); process.exit(1); } }
 
@@ -40,7 +42,7 @@ assert(/^[0-9]+$/.test(age), 'computeAge en 无后缀, 实际 ' + age);
 assert(/^[0-9]+岁$/.test(api.computeAge('1990-01-01', 'zh')), 'computeAge zh 带岁');
 
 // 4. 内容语言切 en (activeLang stub) — 枚举 label / 默认标题 / 渲染
-stubLang = 'en';
+switchLang('en');
 assert(api.contentLang() === 'en', 'contentLang 读 activeLang');
 assert(api.codeLabel('degreeType', 'fulltime') === 'Full-time', 'codeLabel en');
 assert(api.codeLabel('jobStatus', 'open') === 'Employed, open to opportunities', 'jobStatus en');
@@ -65,7 +67,7 @@ h = api.SECTION_CONFIG.language.renderItem({ name: '英语', proficiency: '熟�
 assert(h.indexOf('English') >= 0 && h.indexOf('Listening/Speaking: Proficient') >= 0, 'language en 码表');
 
 // 5. zh 回归 (stub 切回 zh) — 既有渲染一律不变
-stubLang = 'zh';
+switchLang('zh');
 assert(api.codeLabel('degreeType', 'fulltime') === '全日制', 'codeLabel zh');
 assert(api.defaultModuleTitle('experience') === '工作经历', '默认模块标题 zh');
 assert(api.sectionDisplayTitle({ type: 'experience', title: '工作经历' }) === '工作经历', 'zh 下回填 title 原样');

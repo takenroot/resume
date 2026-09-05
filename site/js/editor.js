@@ -64,6 +64,16 @@ function buildEditorSectionForm(sec, idx) {
   return hh;
 }
 
+// ponytail: Markdown 快捷插入工具条 (backlog: 富文本低成本替代) — 所有条目/内容 textarea 上方的迷你条.
+// 图标用文本/符号不引图标库; 点击行为在 bindEditorEvents 的 editorPanel 委托 ([data-md-tool]), 插入核心走 utils.js mdInsertSnippet.
+function mdToolbarHtml() {
+  return '<div class="md-toolbar">'
+    + '<button type="button" class="md-tool-btn md-tool-bold" data-md-tool="bold" title="' + t('editor.mdBold') + '">B</button>'
+    + '<button type="button" class="md-tool-btn" data-md-tool="list" title="' + t('editor.mdList') + '">\u2022</button>'
+    + '<button type="button" class="md-tool-btn" data-md-tool="link" title="' + t('editor.mdLink') + '">\uD83D\uDD17</button>'
+    + '</div>';
+}
+
 // ponytail: 把 buildItemCard 里的 if/else if 链抽成 dispatch, 加新类型 (radio/date 等) 只改这里.
 // 支持的 f.t: 'select' / 'textarea' / 默认 input. f.a=true 数组字段自动 join('\n' 或 ', ').
 // 是/否字段全部用 select (options: ['是', '否']) 替代 checkbox — UI 布局统一, value 是 string.
@@ -81,7 +91,8 @@ function renderItemFieldInput(f, v, name) {
   }
   if (f.t === 'textarea') {
     const dv = f.a ? (Array.isArray(v) ? v.join('\n') : v) : v;
-    return '<textarea name="' + name + '"' + (f.p ? ' placeholder="' + esc(f.pk ? t(f.pk) : f.p) + '"' : '') + '>' + esc(dv || '') + '</textarea>';
+    // ponytail: 工具条紧邻 textarea 前置 — 委托处理靠 .md-toolbar 的 nextElementSibling 找回目标 textarea.
+    return mdToolbarHtml() + '<textarea name="' + name + '"' + (f.p ? ' placeholder="' + esc(f.pk ? t(f.pk) : f.p) + '"' : '') + '>' + esc(dv || '') + '</textarea>';
   }
   // ponytail: 短标签类 (tags) 单行逗号分隔走 arrTok, 长列表 (highlights 等) textarea 每行一条走 arr (只按行拆, 不碰文中顿号).
   const dv = f.a ? (Array.isArray(v) ? v.join(/tags/i.test(f.n) ? ', ' : '\n') : v) : v;
@@ -130,7 +141,9 @@ function buildEditorLlm() {
     '<div class="editor-field"><label>' + t('editor.llmProvider') + '</label><select id="llmProvider">' + po + '</select></div>' +
     '<div class="editor-field"><label>' + t('editor.llmBaseUrl') + '</label><input type="text" id="llmBaseUrl" value="' + esc(c.baseURL || '') + '" placeholder="' + esc(ph.baseURL) + '"></div>' +
     '<div class="editor-field"><label>' + t('editor.llmModel') + '</label><input type="text" id="llmModel" value="' + esc(c.model || '') + '" placeholder="' + esc(ph.model) + '"></div>' +
-    '<div class="editor-field"><label>' + t('editor.llmKey') + '</label><input type="password" id="llmApiKey" value="' + esc(c.apiKey || '') + '" autocomplete="off">' +
+    '<div class="editor-field"><label>' + t('editor.llmKey') + '</label><div class="llm-key-row"><input type="password" id="llmApiKey" value="' + esc(c.apiKey || '') + '" autocomplete="off">' +
+    '<button type="button" class="editor-btn llm-key-btn" id="llmKeyVisBtn" title="' + t('editor.llmKeyShow') + '">\uD83D\uDC41</button>' +
+    '<button type="button" class="editor-btn llm-key-btn" id="llmKeyClearBtn">' + t('editor.llmKeyClear') + '</button></div>' +
     '<p class="prefs-hint">' + t('editor.llmKeyHint') + '</p></div>' +
     '<div class="llm-actions"><button type="button" class="editor-btn" id="llmTestBtn">' + t('editor.llmTest') + '</button>' +
     '<button type="button" class="editor-btn" id="llmGlossaryBtn">' + t('editor.llmGlossary') + '</button>' +
@@ -166,6 +179,21 @@ function bindI18nPrefEvents() {
       }
       collectLlmConfig();
     });
+  });
+  // ponytail: Key 行工具 (design §6 / review#9) — 👁 只切 input type (password↔text) 不动存储;
+  // 「清除」清空输入框后走 collectLlmConfig 落 prefs (空 apiKey + 空其余 → llm 整块置 null, 空值省略对称).
+  const vib = document.getElementById('llmKeyVisBtn');
+  if (vib) vib.addEventListener('click', function () {
+    const ki = document.getElementById('llmApiKey'); if (!ki) return;
+    const show = ki.type === 'password';
+    ki.type = show ? 'text' : 'password';
+    vib.title = t(show ? 'editor.llmKeyHide' : 'editor.llmKeyShow');
+  });
+  const kcb = document.getElementById('llmKeyClearBtn');
+  if (kcb) kcb.addEventListener('click', function () {
+    const ki = document.getElementById('llmApiKey'); if (ki) ki.value = '';
+    collectLlmConfig();
+    showToast(t('toast.llmKeyCleared'), 'success');
   });
   const gb = document.getElementById('llmGlossaryBtn'); if (gb) gb.addEventListener('click', openGlossaryPanel);
   const tb2 = document.getElementById('llmTranslateBtn'); if (tb2) tb2.addEventListener('click', startEnTranslation);
@@ -510,6 +538,19 @@ function bindEditorEvents() {
   if (editorPanelForSync) {
     editorPanelForSync.addEventListener('focusin', function (ev) { if (ev.target.matches && ev.target.matches('input, textarea, select')) scrollPreviewToSection(ev.target); });
     editorPanelForSync.addEventListener('input', liveSyncPreview);
+    // ponytail: md 工具条点击委托 — 点按钮焦点离 textarea, 但 selectionStart/End 属性保留最后选区, 够 mdInsertSnippet 用;
+    // 插完 focus 还原 + setSelectionRange 选中占位, dispatch input 走 liveSyncPreview 既有链路 (收集+预览刷新).
+    editorPanelForSync.addEventListener('click', function (ev) {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-md-tool]') : null;
+      if (!btn) return;
+      const tb = btn.closest('.md-toolbar'), ta = tb && tb.nextElementSibling;
+      if (!ta || ta.tagName !== 'TEXTAREA') return;
+      const r = mdInsertSnippet(ta.value, ta.selectionStart, ta.selectionEnd, btn.dataset.mdTool, { bold: t('editor.mdBoldPh'), link: t('editor.mdLinkPh') });
+      ta.value = r.text;
+      ta.focus();
+      ta.setSelectionRange(r.selStart, r.selEnd);
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
   }
   document.addEventListener('dragstart', onDragStart);
   document.addEventListener('dragover', onDragOver);

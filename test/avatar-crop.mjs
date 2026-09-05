@@ -46,4 +46,30 @@ themeApi.apply();
 assert(styleLog.indexOf('rm:--paper-bg') >= 0 && styleLog.indexOf('rm:--line-soft') >= 0, '切主题清掉其它主题设过的变量 (--paper-bg/--line-soft)');
 assert(styleLog.indexOf('set:--paper-bg') < 0, '现代主题不再设 --paper-bg (回落样式表纯白)');
 
-console.log('avatar-crop self-check OK (14 assertions)');
+// 7. 旧裁剪超 2:1 丢弃不再静默 (backlog#6): loadPrefs 置 null + 落盘 + 旗标, flushPendingToasts UI 就绪后补发一次
+let toastLog = [];
+globalThis.showToast = function (m) { toastLog.push(String(m)); };
+const store = { 'cv_prefs': JSON.stringify({ theme: 'modern', fontSize: 'medium', fontFamily: 'default', avatarCrop: { ox: 0, oy: 0, iw: 260, ih: 800, fw: 260, fh: 700 } }) };
+globalThis.localStorage = {
+  getItem: function (k) { return store[k] !== undefined ? store[k] : null; },
+  setItem: function (k, v) { store[k] = String(v); },
+  removeItem: function (k) { delete store[k]; }
+};
+const lp = new Function(src + '; return { load: loadPrefs, flush: flushPendingToasts, get: function () { return cvPrefs; } };')();
+lp.load();
+assert(lp.get().avatarCrop === null, '超 2:1 裁剪被丢弃 (fh700 > fw260*2)');
+assert(JSON.parse(store.cv_prefs).avatarCrop === null, '丢弃即落盘 (防 reload 重复提示)');
+lp.flush();
+assert(toastLog.length === 1 && toastLog[0].indexOf('cover') >= 0, 'flush 补发 toast 一次, 实际 ' + JSON.stringify(toastLog));
+lp.flush();
+assert(toastLog.length === 1, '二次 flush 幂等 (不重复提示)');
+lp.load(); // 落盘后重读: 值已 null, 不再触发
+lp.flush();
+assert(toastLog.length === 1, '丢弃落盘后 reload 不再提示');
+// 合法裁剪不误伤
+store.cv_prefs = JSON.stringify({ theme: 'modern', fontSize: 'medium', fontFamily: 'default', avatarCrop: { ox: 0, oy: 0, iw: 260, ih: 520, fw: 260, fh: 364 } });
+lp.load();
+lp.flush();
+assert(lp.get().avatarCrop && lp.get().avatarCrop.fh === 364 && toastLog.length === 1, '2:1 内裁剪保留不提示');
+
+console.log('avatar-crop self-check OK (22 assertions)');

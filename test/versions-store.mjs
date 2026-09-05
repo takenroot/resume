@@ -243,4 +243,32 @@ api.migrateLegacyToVersions();
 assert(localStorage.getItem('__cv_avatar_v_default') === 'data:legacy-default', '__cv_avatar_default 老槽搬进 v_default');
 assert(localStorage.getItem('__cv_avatar_default') === null, '老 default 槽删除');
 
-console.log('versions-store self-check OK (68 assertions)');
+// ---- 17. 迁移态 (a) 孤儿老键 (review#14): 索引在但 idx[0] zh 槽缺失 + cv_data 在 → 补灌进槽位并删老键 ----
+freshStorage();
+localStorage.setItem('cv_versions', JSON.stringify([{ id: 'v_orphan', name: '孤儿版', langs: ['zh'], created: '', updated: '' }]));
+localStorage.setItem('cv_data', legacy);
+api.migrateLegacyToVersions();
+assert(localStorage.getItem(api.dataKeyOf('v_orphan', 'zh')) === legacy, '孤儿老键补灌进 idx[0] zh 槽位');
+assert(localStorage.getItem('cv_data') === null, '补灌成功后老键删除');
+// 补灌失败 (quota): 老键保留 + logError 留痕, 下轮重试
+let errLog = [];
+globalThis.logError = function (k) { errLog.push(k); };
+freshStorage(function (k) { return k === api.dataKeyOf('v_orphan2', 'zh'); });
+localStorage.setItem('cv_versions', JSON.stringify([{ id: 'v_orphan2', name: 'X', langs: ['zh'], created: '', updated: '' }]));
+localStorage.setItem('cv_data', legacy);
+api.migrateLegacyToVersions();
+assert(localStorage.getItem('cv_data') === legacy, '补灌失败 (quota): 老键原样保留');
+assert(localStorage.getItem(api.dataKeyOf('v_orphan2', 'zh')) === null, '补灌失败: 槽位仍空');
+assert(errLog.indexOf('migrate-orphan-legacy') >= 0, '补灌失败 logError 留痕');
+// 坏 JSON 老键: 不灌不删, 同样留痕
+errLog = [];
+freshStorage();
+localStorage.setItem('cv_versions', JSON.stringify([{ id: 'v_orphan3', name: 'Y', langs: ['zh'], created: '', updated: '' }]));
+localStorage.setItem('cv_data', 'broken json{');
+api.migrateLegacyToVersions();
+assert(localStorage.getItem('cv_data') === 'broken json{', '坏 JSON 老键不灌不删');
+assert(localStorage.getItem(api.dataKeyOf('v_orphan3', 'zh')) === null, '坏 JSON: 槽位仍空');
+assert(errLog.indexOf('migrate-orphan-legacy') >= 0, '坏 JSON logError 留痕');
+globalThis.logError = function () {};
+
+console.log('versions-store self-check OK (76 assertions)');

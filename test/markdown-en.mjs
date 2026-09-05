@@ -11,7 +11,7 @@ globalThis.activeLang = function () { return stubLang; };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'js');
 const src = ['i18n.js', 'utils.js', 'config.js', 'markdown.js'].map(function (f) { return readFileSync(join(root, f), 'utf8'); }).join('\n');
-const api = new Function(src + '; return { buildMarkdown: buildMarkdown, parseMarkdown: parseMarkdown, takeMarkdownImportWarnings: takeMarkdownImportWarnings };')();
+const api = new Function(src + '; return { buildMarkdown: buildMarkdown, parseMarkdown: parseMarkdown, takeMarkdownImportWarnings: takeMarkdownImportWarnings, invalidateLangCache: invalidateLangCache };')();
 
 function assert(cond, msg) { if (!cond) { console.error('FAIL: ' + msg); process.exit(1); } }
 
@@ -61,6 +61,7 @@ assert(su.items.length === 1 && su.items[0] === 'Self-driven engineer', 'summary
 
 // ---- 3. 中文路径不回归: zh 导出仍全中文, 中文标题照常回导 ----
 stubLang = 'zh';
+api.invalidateLangCache(); // ponytail: contentLang 渲染期缓存 (review nit#19) — stub 切语言后手动失效, 同 data.js 钩子约定.
 const mdZh = api.buildMarkdown({ profile: { name: '张三', title: '工程师' }, sections: [{ type: 'experience', items: [{ company: '甲公司', startDate: '2022-01' }] }] });
 assert(mdZh.indexOf('## 个人信息') === 0 && mdZh.indexOf('- **姓名**：张三') >= 0 && mdZh.indexOf('## 工作经历') >= 0, 'zh 导出不变 (全角冒号+中文标题)');
 const d3 = api.parseMarkdown(mdZh);

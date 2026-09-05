@@ -183,7 +183,7 @@ const SECTION_CONFIG = {
   summary: { label: '自我评价', fields: [], contentField: 'items', isArrayContent: true,
     renderContent: function (items) { if (!items || items.length === 0) return; const ul = cE('ul'); items.forEach(function (t) { const li = cE('li'); li.textContent = t; ul.appendChild(li); }); return ul; },
     mdBlock: function (items) { return (items || []).map(function (t) { return '- ' + t; }).join('\n'); },
-    editorContent: function (items) { return '<div class="editor-field"><label>' + esc(_t('field.summaryContent', '评价内容 (每行一条)')) + '</label><textarea name="sectionSummary.{idx}" rows="5">' + esc(items.join('\n')) + '</textarea></div>'; },
+    editorContent: function (items) { return '<div class="editor-field"><label>' + esc(_t('field.summaryContent', '评价内容 (每行一条)')) + '</label>' + (typeof mdToolbarHtml === 'function' ? mdToolbarHtml() : '') + '<textarea name="sectionSummary.{idx}" rows="5">' + esc(items.join('\n')) + '</textarea></div>'; },
     // ponytail: 新建模块不再回填默认中文 title (design-i18n-audit §4.2) — title 空即缺省, 渲染按内容语言出 module.*.
     defaultSection: function () { return { type: 'summary', items: [''] }; }
   },
@@ -196,7 +196,7 @@ const SECTION_CONFIG = {
   text: { label: '自由文本', fields: [], contentField: 'content',
     renderContent: function (c) { if (!c) return; const p = cE('p', 'summary'); p.textContent = c; return p; },
     mdBlock: function (c) { return c || ''; },
-    editorContent: function (c) { return '<div class="editor-field"><label>' + esc(_t('field.content', '内容')) + '</label><textarea name="sectionText.{idx}" rows="6">' + esc(c) + '</textarea></div>'; },
+    editorContent: function (c) { return '<div class="editor-field"><label>' + esc(_t('field.content', '内容')) + '</label>' + (typeof mdToolbarHtml === 'function' ? mdToolbarHtml() : '') + '<textarea name="sectionText.{idx}" rows="6">' + esc(c) + '</textarea></div>'; },
     defaultSection: function () { return { type: 'text', content: '' }; }
   },
   certificate: { label: '证书', fields: [{ n: 'name', l: '证书名称', lk: 'field.certName' }, { n: 'issuer', l: '颁发机构', lk: 'field.issuer' }, { n: 'date', l: '获得时间', lk: 'field.certDate', p: '2022-01' }, { n: 'serial', l: '证书编号', lk: 'field.serial' }, { n: 'url', l: '验证链接', lk: 'field.certUrl' }],

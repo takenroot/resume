@@ -24,7 +24,7 @@
 | ~~Markdown 导入对模糊日期容错弱~~ ✅ 已交付 (feat/bilingual-versions) | parseDateRange 收仅年份/中文年月/present 等变体, warning 聚合上限 3 条+计数 | — | — |
 | 招聘平台字段映射与 superset 易漂移 | `docs/SCHEMA_NAMING.md` 全文 + `test/fields-sync.mjs` | 加字段忘同步文档 | 已通过 tests 守住; 文档维护靠人工 |
 | ~~THEMES 默认键顺序敏感~~ ✅ 已交付 (feat/bilingual-versions) | DEFAULT_THEME='modern' 显式化, FIRST_THEME 仅兜底 | — | — |
-| 头像裁剪比例硬上限 2:1 静默丢旧裁剪 | `site/js/prefs.js:13` 末段注释 (根因: 移动端绝对定位溢出头部, CHANGELOG L53) | 用户精心调过的裁剪被悄悄清零 | 备份里保留旧值 + 提示该比例不再支持, 已回 cover |
+| ~~头像裁剪比例硬上限 2:1 静默丢旧裁剪~~ ✅ 丢弃时 toast 明示+即落盘防重复 | `site/js/prefs.js` 旗标 + app.js `flushPendingToasts` | — |零 | 备份里保留旧值 + 提示该比例不再支持, 已回 cover |
 | cv_errors 本地队列不外发 | `site/js/app.js:42-50` (明确注释不外发) | 真实线上 bug 无法收集 | 设计取舍; 提供可选 URL 上报开关 (用户 opt-in) |
 | 关键 bug fix 反映的脆弱点 | git log `fda277d` Ctrl+C / `135e92b` v2 重构 / `932eec9` avatar 13 项 / `a41d662` flex 挤扁 | 单点补丁模式易回归 | Playwright 回归 (CHANGELOG [1.2.0] 已有 30+ 场景) 应 CI 化 |
 
@@ -44,4 +44,9 @@
 | 界面 i18n ✅ | 307 键双语包, t/ct 双通道, 默认中文 |
 | 流程资产 | 设计文档 docs/design-*.md ×3, 审查报告 docs/review-bilingual-round1.md, 自检 18 套件 + Playwright 冒烟 59 断言 |
 
-遗留 (下轮候选): overrides 单字段覆盖编辑 UI; 清除 Key/密码可见性 (已声明降级); review#14 孤儿老键; nit#19 渲染期语言缓存; 一页纸提示; 海外 ATS 实测 (Workday/Greenhouse)。
+## 五、第三轮迭代: 外壳 UI + backlog 清理 (✅ 已完成, feat/ui-shell-polish)
+
+- 外壳 Notion/Linear 风精化 (设计令牌/折叠动画/动效护栏), 拖拽指示线误导+排序不实时渲染修复
+- backlog 七项清零: overrides 单字段覆盖 (en 手改自动存 hash 级覆盖, 翻译不再冲掉, 术语表面板可移除) / 清除 Key+密码可见性 / review#14 孤儿老键补灌 / 渲染期语言缓存 / 备份恢复 diff 预览 / 裁剪超限 toast / Markdown 快捷工具条 (B/列表/链接)
+
+遗留 (下轮候选): Claude CORS 实网复测 (需用户 key); 海外 ATS 实测; 成本估算覆盖更多模型; 一页纸提示; 多模板库; 头像跨设备打包导出; Playwright 冒烟 CI 化; cv_errors opt-in 上报 实测 (Workday/Greenhouse)。

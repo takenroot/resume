@@ -481,6 +481,84 @@ function buildEnData(zh, meta) {
   return { enData: en, missing: missing };
 }
 
+/* ---- overrides 单字段覆盖 (review major#2 正解): en 视图手改字段 → meta.overrides[源hash]=用户文本 ---- */
+// ponytail: 纯函数 diff — 与 buildEnData 同形状并行深走 zh/en 两份数据, 逐可翻字段按 hash 聚合比对:
+//   任一出现 != 自动译文且 != 现有 override → 记 override[h]=该值 (cand, 取首个新文本)
+//   有出现 == 现有 override → 保持 (seenOverride)
+//   override 存在但已无出现持有它, 且有出现回到了自动译文 → 删 (用户改回译文)
+// ponytail: 同文多现 (profile.title 与 position 同文本共享 hash, 与 translations 内容寻址同语义) — 必须聚合到
+// hash 级再裁决: 逐出现判会让「改了孪生之一」先 set 后 del 自相抵消;  override 生效时下次物化所有同文字段一起变.
+// 结构漂移 (zh 翻译后改过/en 槽缺该字段, enVal 非字符串) 跳过不动既有覆盖; 清空字段 (空值省略后 enVal 缺失)
+// 同理不动 — 下次物化 override 会重新填回, 与「覆盖优先」语义一致.
+function diffEnOverrides(zh, en, meta) {
+  meta = normalizeEnMeta(meta);
+  var cand = {}, seenBase = {}, seenOverride = {};
+  function autoOf(text, kind) { // 不含 override 的自动译文 (与 llmLookup 同序减一层)
+    if (kind === 'proper' && meta.glossary[text]) return meta.glossary[text];
+    var tr = meta.translations[llmHashText(text)];
+    return tr && tr.dst ? tr.dst : null;
+  }
+  function cmp(src, val, kind) {
+    if (typeof src !== 'string' || !src.trim()) return;
+    if (typeof val !== 'string') return;
+    var h = llmHashText(src), auto = autoOf(src, kind), base = auto || src;
+    if (val === base) { seenBase[h] = true; return; }
+    if (meta.overrides[h] !== undefined && val === meta.overrides[h]) { seenOverride[h] = true; return; }
+    if (cand[h] === undefined) cand[h] = val;
+  }
+  zh = zh || {}; en = en || {};
+  var zp = zh.profile || {}, ep = en.profile || {};
+  cmp(zp.name, ep.name, 'proper');
+  LLM_PROFILE_PROSE.forEach(function (f) { cmp(zp[f], ep[f], 'prose'); });
+  var zj = zp.expectJobs || {}, ejs = ep.expectJobs || {};
+  cmp(zj.title, ejs.title, 'prose');
+  (Array.isArray(zj.cities) ? zj.cities : []).forEach(function (c, i) { cmp(c, (Array.isArray(ejs.cities) ? ejs.cities : [])[i], 'prose'); });
+  (zh.sections || []).forEach(function (s, si) {
+    if (!s) return;
+    var es = (en.sections || [])[si];
+    if (!es) return;
+    if (s.type === 'summary') {
+      (Array.isArray(s.items) ? s.items : []).forEach(function (txt, i) { cmp(txt, (Array.isArray(es.items) ? es.items : [])[i], 'prose'); });
+      return;
+    }
+    if (s.type === 'text') { cmp(s.content, es.content, 'prose'); return; }
+    var wl = LLM_SECTION_FIELDS[s.type === 'experience_other' ? 'experience' : s.type];
+    if (!wl) return; // ponytail: language 等静态码表模块不可覆盖 (字段值是平台词汇, 改了也存不进 override 语义).
+    (Array.isArray(s.items) ? s.items : []).forEach(function (it, ii) {
+      if (!it || typeof it !== 'object') return;
+      var eit = (Array.isArray(es.items) ? es.items : [])[ii];
+      if (!eit || typeof eit !== 'object') return;
+      wl.forEach(function (fd) {
+        var f = fd[0], kind = fd[1];
+        if (f.slice(-2) === '[]') {
+          var k = f.slice(0, -2), ea = Array.isArray(eit[k]) ? eit[k] : [];
+          (Array.isArray(it[k]) ? it[k] : []).forEach(function (v, vi) { cmp(v, ea[vi], kind); });
+        } else cmp(it[f], eit[f], kind);
+      });
+    });
+  });
+  // ponytail: hash 级裁决 — set 优先于 del (用户把孪生 A 改成新文本、B 留译文: 记新覆盖不删).
+  var set = {}, del = [];
+  Object.keys(cand).forEach(function (h) { set[h] = cand[h]; });
+  Object.keys(meta.overrides).forEach(function (h) {
+    if (!set[h] && !seenOverride[h] && seenBase[h]) del.push(h);
+  });
+  return { set: set, del: del };
+}
+
+// ponytail: 入口在 data.js saveCvData (en 槽保存时). 落盘前重读 meta 再合并 — 与批落盘同一约定
+// (review#5/llmTranslating 竞态: 翻译进行中别处刚写的 glossary/overrides 不被这里的整写冲掉).
+function recordEnOverrides(versionId, enData) {
+  var zh = loadZhData(versionId);
+  if (!zh) return;
+  var meta = normalizeEnMeta(loadEnMeta(versionId));
+  var diff = diffEnOverrides(zh, enData, meta);
+  var changed = false;
+  Object.keys(diff.set).forEach(function (h) { meta.overrides[h] = diff.set[h]; changed = true; });
+  diff.del.forEach(function (h) { delete meta.overrides[h]; changed = true; });
+  if (changed) saveEnMeta(versionId, meta);
+}
+
 /* ---- 主流程 (编辑器「翻译 / 更新英文版」按钮) ---- */
 var llmTranslating = false; // ponytail: 进行中标志 — 翻译期间切换器禁用, 重入直接 toast.
 var llmAbortCtrl = null; // ponytail: 取消链路 (review#8) — llmRunTranslation 作用域逐批透传 signal, 进度 toast 取消按钮调 llmCancelTranslation.
@@ -559,8 +637,10 @@ function llmRunTranslation(versionId, zh, meta, plan, cfg) {
       });
       // ponytail: 批落盘 = 断点续传 (design §7) — 关页/断网后重开, buildTranslationPlan 重算 pending 只剩未完成部分.
       // 落盘前重读 meta 合并 glossary (review#5 双保险, 按钮禁用之外): 翻译途中若 glossary 被改, 不覆盖用户新词.
+      // overrides 同样重读合并 — 翻译进行中用户在 en 视图手改字段 (recordEnOverrides) 不被批落盘冲掉.
       var freshMeta = loadEnMeta(versionId);
       if (freshMeta && freshMeta.glossary) meta.glossary = freshMeta.glossary;
+      if (freshMeta) meta.overrides = normalizeEnMeta(freshMeta).overrides;
       saveEnMeta(versionId, meta);
       next();
     }, function (err) {
@@ -574,6 +654,10 @@ function llmRunTranslation(versionId, zh, meta, plan, cfg) {
     });
   }
   function finish() {
+    // ponytail: 收尾整写前最后合并一次 — 翻译期间 recordEnOverrides/术语表面板可能刚写过 meta.
+    var freshMeta2 = loadEnMeta(versionId);
+    if (freshMeta2 && freshMeta2.glossary) meta.glossary = freshMeta2.glossary;
+    if (freshMeta2 && freshMeta2.overrides) meta.overrides = normalizeEnMeta(freshMeta2).overrides;
     // ponytail: 孤儿 GC (design §5) — 源文已删的 hash 从 translations/overrides 清掉.
     var live = {};
     collectTranslatableUnits(zh).forEach(function (u) { live[u.hash] = true; });
@@ -639,9 +723,24 @@ function llmOpenGlossaryPanel() {
   var rows = [];
   Object.keys(meta.glossary).forEach(function (k) { rows.push([k, meta.glossary[k]]); });
   if (!rows.length) guessGlossaryTerms(zh).forEach(function (term) { rows.push([term, '']); }); // 空表自动预填猜词
-  // ponytail: overrides 单字段覆盖的完整编辑 UI 后续迭代 — 本期只在面板出说明文案 (review major#2 短期方案的一部分).
+  // ponytail: 已覆盖字段只读列表 (backlog: overrides 闭环的 UI 面) — hash → 中文源文经 collectTranslatableUnits 反查
+  // (override 只存 hash+译文, 不存源文); 源文已删的孤儿 hash 显示 hash 本身 (下次翻译 finish() 的 GC 会清).
+  var srcByHash = {};
+  collectTranslatableUnits(zh).forEach(function (u) { if (!srcByHash[u.hash]) srcByHash[u.hash] = u.text; });
+  var ovKeys = Object.keys(meta.overrides);
+  var ovHtml = '';
+  if (ovKeys.length) {
+    ovHtml = '<div class="override-block"><h4 class="override-title">' + esc(t('editor.llmOverridesTitle')) + '</h4>'
+      + '<p class="prefs-hint">' + esc(t('editor.llmOverridesHint')) + '</p>'
+      + ovKeys.map(function (h) {
+        return '<div class="glossary-row override-row"><span class="override-src" title="">' + esc(srcByHash[h] || h) + '</span>'
+          + '<span class="override-arrow">→</span><span class="override-dst">' + esc(meta.overrides[h]) + '</span>'
+          + '<button type="button" class="module-action-btn module-action-remove" data-override-del="' + h + '" title="">×</button></div>';
+      }).join('') + '</div>';
+  }
   var html = '<p class="prefs-hint">' + esc(t('editor.llmGlossaryHint')) + '</p>'
     + '<p class="prefs-hint">' + esc(t('editor.llmOverridesNote')) + '</p>'
+    + ovHtml
     + '<div id="glossaryRows">' + rows.map(function (r) { return _glossaryRowHtml(r[0], r[1]); }).join('') + '</div>'
     + '<div class="llm-actions"><button type="button" class="editor-btn" id="glossaryAddBtn">' + esc(t('editor.llmGlossaryAdd')) + '</button>'
     + '<button type="button" class="editor-btn primary" id="glossarySaveBtn">' + esc(t('chrome.save')) + '</button></div>';
@@ -650,6 +749,19 @@ function llmOpenGlossaryPanel() {
   if (!body) return;
   // ponytail: 用 onclick 赋值而非 addEventListener — styleModalBody 是共享静态元素, 每次开弹窗累加监听会重复触发保存.
   body.onclick = function (ev) {
+    var odel = ev.target.closest('[data-override-del]');
+    // ponytail: 移除覆盖即时落盘 (不等「保存」按钮 — 它只管术语表行); 移除的是钉住关系, en 槽现有文本不动,
+    // 下次翻译物化时该字段恢复自动译文. 重读合并同 recordEnOverrides 约定.
+    if (odel) {
+      var h2 = odel.getAttribute('data-override-del');
+      var m2 = normalizeEnMeta(loadEnMeta(versionId));
+      if (m2.overrides[h2] !== undefined) { delete m2.overrides[h2]; saveEnMeta(versionId, m2); meta.overrides = m2.overrides; }
+      var orow = odel.closest('.override-row'); if (orow) orow.parentNode.removeChild(orow);
+      var oblock = body.querySelector('.override-block');
+      if (oblock && !oblock.querySelector('.override-row')) oblock.parentNode.removeChild(oblock);
+      showToast(t('toast.llmOverrideRemoved'), 'info', 3000);
+      return;
+    }
     var del = ev.target.closest('[data-glossary-del]');
     if (del) { var r = del.closest('.glossary-row'); if (r) r.parentNode.removeChild(r); return; }
     if (ev.target.closest('#glossaryAddBtn')) {

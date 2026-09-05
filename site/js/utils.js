@@ -105,6 +105,35 @@ function itemSigs(sec, defaultLabel, firstField) {
 }
 function toggleSig(list, sig) { const i = list.indexOf(sig); if (i >= 0) list.splice(i, 1); else list.push(sig); return list; }
 function debounce(fn, ms) { let timer; return function () { const ctx = this, args = arguments; clearTimeout(timer); timer = setTimeout(function () { fn.apply(ctx, args); }, ms); }; }
+// ponytail: Markdown 快捷插入 (backlog: 富文本低成本替代) — 纯函数, 编辑器工具条 [B/•/🔗] 的核心.
+// 入参 = textarea 的 value/selectionStart/selectionEnd + 工具 + 占位文案 (调用方按界面语言给).
+// 返回 {text, selStart, selEnd}: 新全文 + 插入后的选区 (选中新插入的占位/语法位, 用户直接打字即替换).
+// bold: 有选区 **包裹** (选中原文), 无选区插 **占位** (选中占位); list: 选区覆盖的每行行首补 '- ' (幂等, 已有不重复),
+// 光标落改动块尾; link: 有选区 [选区](url) 选中 url 占位, 无选区 [占位](url) 选中占位.
+function mdInsertSnippet(text, selStart, selEnd, tool, ph) {
+  text = String(text === null || text === undefined ? '' : text);
+  ph = ph || {};
+  const boldPh = ph.bold || 'bold', linkPh = ph.link || 'link text';
+  selStart = Math.max(0, Math.min(text.length, selStart | 0));
+  selEnd = Math.max(selStart, Math.min(text.length, selEnd | 0));
+  const before = text.slice(0, selStart), sel = text.slice(selStart, selEnd), after = text.slice(selEnd);
+  if (tool === 'bold') {
+    if (sel) return { text: before + '**' + sel + '**' + after, selStart: selStart + 2, selEnd: selEnd + 2 };
+    return { text: before + '**' + boldPh + '**' + after, selStart: selStart + 2, selEnd: selStart + 2 + boldPh.length };
+  }
+  if (tool === 'link') {
+    if (sel) { const us = selStart + 1 + sel.length + 2; return { text: before + '[' + sel + '](url)' + after, selStart: us, selEnd: us + 3 }; }
+    return { text: before + '[' + linkPh + '](url)' + after, selStart: selStart + 1, selEnd: selStart + 1 + linkPh.length };
+  }
+  if (tool === 'list') {
+    const ls = text.lastIndexOf('\n', selStart - 1) + 1;
+    let le = text.indexOf('\n', selEnd); if (le < 0) le = text.length;
+    const nb = text.slice(ls, le).split('\n').map(function (l) { return l.slice(0, 2) === '- ' ? l : '- ' + l; }).join('\n');
+    const end = ls + nb.length;
+    return { text: text.slice(0, ls) + nb + text.slice(le), selStart: end, selEnd: end };
+  }
+  return { text: text, selStart: selStart, selEnd: selEnd };
+}
 // ponytail: 年龄后缀走内容语言 — zh「28岁」/ en「28」 (date.ageSuffix en 为空串).
 function computeAge(birthDate, lang) { if (!birthDate) return ''; const d = new Date(birthDate); if (isNaN(d.getTime())) return ''; const today = new Date(); let age = today.getFullYear() - d.getFullYear(); const m = today.getMonth() - d.getMonth(); if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age--; lang = _dateLang(lang); const suffix = lang === 'en' ? '' : (typeof ct === 'function' ? ct('date.ageSuffix') : '岁'); return age + suffix; }
 function showToast(m, t, d) { t = t || 'info'; d = d || 2400; const c = document.getElementById('toastContainer'); if (!c) { alert(m); return; } const o = cE('div', 'toast toast--' + t); o.textContent = m; c.appendChild(o); const r = function () { if (o && o.parentNode) { o.classList.add('toast--out'); setTimeout(function () { if (o && o.parentNode) o.remove(); }, 220); } }; setTimeout(r, d); }

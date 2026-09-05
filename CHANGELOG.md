@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **en 槽手改不再被翻译冲掉**: en 视图保存时自动 diff 出「用户改过的字段」存为 hash 级覆盖 (overrides, 与 translations 内容寻址同语义), 下次翻译覆盖优先; 术语表面板新增「已覆盖字段」只读列表可逐条移除; 编辑器常驻提示条文案同步更新
+- AI 翻译 API Key 行: 👁 密码可见性切换 + 「清除」按钮
+- 备份列表/恢复确认: 模块·条目规模摘要对比 (「当前: X 模块 Y 条目 → 备份: N 模块 M 条目」)
+- Markdown 快捷插入工具条 (B 加粗 / • 列表 / 🔗 链接), 所有长文本 textarea 光标处插入, 复用 liveSync 链路
+- 头像裁剪比例超限被丢弃时 toast 明示 (此前静默清零), 即落盘防重复提示
+
+### Fixed
+
+- review#14: 迁移半成品态 (索引在 zh 槽缺且老 cv_data 在) 自动补灌进槽位并删老键, 失败 logError 留痕
+- nit#19: contentLang 渲染期每次 JSON.parse → 模块级缓存 + cv_active 全部写点失效钩子
+
+
 ### Fixed
 
 - 拖拽排序指示线误导: 源卡自身与「原位落点」(拖回当前位置) 不再亮线也不允许 drop — 此前原位亮线但不生效, 感知像坏了; dragover/drop 落点换算收敛到单一函数 dndResolveTarget 防规则漂移; 原位 drop 短路不重建表单.

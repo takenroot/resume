@@ -69,7 +69,7 @@ function startAutoSnapshot() {
   }, 5 * 60 * 1000);
 }
 
-function init() { loadPrefs(); applyPrefs(); const rd = document.getElementById('resumeDocument'); if (rd) { handleViewportChange(); window.addEventListener('resize', debounce(handleViewportChange, 100)); window.addEventListener('load', handleViewportChange); } const tb = document.querySelector('.floating-toolbar'); if (tb) updateScale(DEFAULT_SCALE); bindCopyActions(); bindToolbarActions(); bindEditorEvents(); if (new URLSearchParams(location.search).get('edit') === '1') openEditor(); }
+function init() { loadPrefs(); applyPrefs(); const rd = document.getElementById('resumeDocument'); if (rd) { handleViewportChange(); window.addEventListener('resize', debounce(handleViewportChange, 100)); window.addEventListener('load', handleViewportChange); } const tb = document.querySelector('.floating-toolbar'); if (tb) updateScale(DEFAULT_SCALE); bindCopyActions(); bindToolbarActions(); bindEditorEvents(); if (typeof flushPendingToasts === 'function') flushPendingToasts(); /* ponytail: loadPrefs 丢弃旧裁剪等待 toast 在这补发 (prefs.js 旗标, UI 已就绪). */ if (new URLSearchParams(location.search).get('edit') === '1') openEditor(); }
 
 /* ---- 启动 ---- */
 // ponytail: 加载后先对齐 SCHEMA_VERSION 与 fields.json (fetch 失败静默降级, 永不阻塞启动链).
