@@ -1,5 +1,7 @@
 # CV 项目路线图与已知问题
 
+> 历史过程文档 (多版本+双语的设计/审查稿, 均已落地) 归档在 [archive/](archive/): design-versions-storage / design-llm-translate / design-i18n-audit / review-bilingual-round1.
+
 ## 一、需求对比 P0 缺口 (来自外部需求分析)
 
 | 缺口 | 现状 | 预估成本 | 建议 |
