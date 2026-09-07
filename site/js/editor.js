@@ -9,7 +9,7 @@ function buildEditorForm() {
   const enBanner = (typeof activeLang === 'function' && activeLang() === 'en')
     ? '<div class="en-derived-banner">' + esc(t('editor.enDerivedBanner')) + '</div>' : '';
   // ponytail: data-profile-heading 标记替代「h3 文本 === 个人信息」字面量比较 (scrollPreviewToSection) — 界面语言切换后仍命中.
-  let hh = enBanner + buildEditorPrefs() + buildEditorLlm() + '<div class="editor-section"><h3 data-profile-heading>' + t('editor.profile') + ' <button type="button" class="module-style-btn" data-style-modal="profile" aria-label="' + t('editor.profileStyleTitle') + '" title="' + t('editor.styleConfig') + '">⚙</button></h3>' + buildProfileFields(cvData.profile) + '</div>';
+  let hh = enBanner + buildEditorPrefs() + buildEditorLlm() + '<div class="editor-section collapsible-block" data-fixed-key="profile"><h3 data-profile-heading>' + t('editor.profile') + ' <button type="button" class="module-style-btn" data-style-modal="profile" aria-label="' + t('editor.profileStyleTitle') + '" title="' + t('editor.styleConfig') + '">⚙</button><button type="button" class="module-action-btn collapse-btn" data-action="toggle-fixed-collapse" title="' + t('editor.collapse') + '"></button></h3><div class="editor-module-body"><div class="editor-module-body-inner">' + buildProfileFields(cvData.profile) + '</div></div></div>';
   (cvData.sections || []).forEach(function (sec, idx) { hh += buildEditorSectionForm(sec, idx); });
   hh += '<div class="editor-add-section"><button type="button" class="editor-add-btn" id="addSectionBtn">' + t('editor.addSection') + '</button><div class="add-section-menu" id="addSectionMenu" hidden>' + Object.keys(SECTION_CONFIG).map(function (tp) { return '<button type="button" class="dropdown-item" data-add-type="' + tp + '">' + esc(defaultModuleTitle(tp) || tp) + '</button>'; }).join('') + '</div></div>';
   ec.innerHTML = hh;
@@ -41,6 +41,9 @@ function restoreCollapseState() {
     if (!sec) return;
     const sig = editorItemSigs(sec)[parseInt(el.dataset.itemIndex, 10)];
     if (sig && cvPrefs.collapsed.items.indexOf(sig) >= 0) el.classList.add('is-collapsed');
+  });
+  document.querySelectorAll('[data-fixed-key]').forEach(function (el) {
+    if ((cvPrefs.collapsed.fixed || []).indexOf(el.dataset.fixedKey) >= 0) el.classList.add('is-collapsed');
   });
 }
 
@@ -121,7 +124,7 @@ function buildEditorPrefs() {
   const so = Object.entries(FONT_SIZES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.fontSize === kv[0] ? ' selected' : '') + '>' + t('enum.fontSize.' + kv[0]) + '</option>'; }).join('');
   const fo = Object.entries(FONT_FAMILIES).map(function (kv) { return '<option value="' + kv[0] + '"' + (cvPrefs.fontFamily === kv[0] ? ' selected' : '') + '>' + t('enum.fontFamily.' + kv[0]) + '</option>'; }).join('');
   const uo = ['zh', 'en'].map(function (l) { return '<option value="' + l + '"' + (uiLang() === l ? ' selected' : '') + '>' + (l === 'zh' ? '中文' : 'English') + '</option>'; }).join('');
-  return '<div class="editor-section editor-section-prefs"><h3>' + t('editor.pagePrefs') + '</h3><div class="prefs-row"><div class="editor-field"><label>' + t('editor.theme') + '</label><select id="prefTheme">' + to + '</select></div><div class="editor-field"><label>' + t('editor.fontSize') + '</label><select id="prefFontSize">' + so + '</select></div><div class="editor-field"><label>' + t('editor.fontFamily') + '</label><select id="prefFontFamily">' + fo + '</select></div><div class="editor-field"><label>' + t('editor.uiLang') + '</label><select id="prefUiLang">' + uo + '</select></div></div><p class="prefs-hint">' + t('editor.printHint') + '</p></div>';
+  return '<div class="editor-section editor-section-prefs collapsible-block" data-fixed-key="prefs"><h3>' + t('editor.pagePrefs') + '<button type="button" class="module-action-btn collapse-btn" data-action="toggle-fixed-collapse" title="' + t('editor.collapse') + '"></button></h3><div class="editor-module-body"><div class="editor-module-body-inner"><div class="prefs-row"><div class="editor-field"><label>' + t('editor.theme') + '</label><select id="prefTheme">' + to + '</select></div><div class="editor-field"><label>' + t('editor.fontSize') + '</label><select id="prefFontSize">' + so + '</select></div><div class="editor-field"><label>' + t('editor.fontFamily') + '</label><select id="prefFontFamily">' + fo + '</select></div><div class="editor-field"><label>' + t('editor.uiLang') + '</label><select id="prefUiLang">' + uo + '</select></div></div><p class="prefs-hint">' + t('editor.printHint') + '</p></div></div></div>';
 }
 
 /* ---- AI 翻译配置面板 (管线已接线 site/js/llm.js; 本块只管 UI 与 cv_prefs.llm 偏好存储) ---- */
@@ -137,7 +140,7 @@ function buildEditorLlm() {
   const fmt = c.format === 'claude' ? 'claude' : 'openai';
   const ph = LLM_PRESETS[fmt];
   const po = ['openai', 'claude'].map(function (f) { return '<option value="' + f + '"' + (fmt === f ? ' selected' : '') + '>' + t(f === 'openai' ? 'editor.llmProviderOpenai' : 'editor.llmProviderClaude') + '</option>'; }).join('');
-  return '<div class="editor-section editor-section-llm"><h3>' + t('editor.llmTitle') + '</h3>' +
+  return '<div class="editor-section editor-section-llm collapsible-block" data-fixed-key="llm"><h3>' + t('editor.llmTitle') + '<button type="button" class="module-action-btn collapse-btn" data-action="toggle-fixed-collapse" title="' + t('editor.collapse') + '"></button></h3><div class="editor-module-body"><div class="editor-module-body-inner">' +
     '<div class="editor-field"><label>' + t('editor.llmProvider') + '</label><select id="llmProvider">' + po + '</select></div>' +
     '<div class="editor-field"><label>' + t('editor.llmBaseUrl') + '</label><input type="text" id="llmBaseUrl" value="' + esc(c.baseURL || '') + '" placeholder="' + esc(ph.baseURL) + '"></div>' +
     '<div class="editor-field"><label>' + t('editor.llmModel') + '</label><input type="text" id="llmModel" value="' + esc(c.model || '') + '" placeholder="' + esc(ph.model) + '"></div>' +
@@ -147,7 +150,7 @@ function buildEditorLlm() {
     '<p class="prefs-hint">' + t('editor.llmKeyHint') + '</p></div>' +
     '<div class="llm-actions"><button type="button" class="editor-btn" id="llmTestBtn">' + t('editor.llmTest') + '</button>' +
     '<button type="button" class="editor-btn" id="llmGlossaryBtn">' + t('editor.llmGlossary') + '</button>' +
-    '<button type="button" class="editor-btn primary" id="llmTranslateBtn">' + t('editor.llmTranslate') + '</button></div></div>';
+    '<button type="button" class="editor-btn primary" id="llmTranslateBtn">' + t('editor.llmTranslate') + '</button></div></div></div></div>';
 }
 // ponytail: 空值省略 — 四项全空且 format 是默认 openai 时 llm 整个置 null (与 loadPrefs 归一对称).
 function collectLlmConfig() {
@@ -638,6 +641,8 @@ function bindEditorEvents() {
     const cb = ev.target.closest('[data-action="toggle-section-collapse"]'); if (cb) { const i = parseInt(cb.dataset.index, 10); const sec = document.querySelector('.editor-section.editor-module[data-section-index="' + i + '"]'); if (sec) { sec.classList.toggle('is-collapsed'); const d = (cvData.sections || [])[i]; if (d) { toggleSig(cvPrefs.collapsed.sections, editorSectionSig(d)); savePrefs(); } } return; }
     // ponytail: 条目级折叠 — 抄模块折叠同模式, class toggle + CSS 隐藏 content; 同步写签名键进 cv_prefs 记忆.
     const ib = ev.target.closest('[data-action="toggle-item-collapse"]'); if (ib) { const it = ib.closest('.editor-item'); if (it) { it.classList.toggle('is-collapsed'); const sd = (cvData.sections || [])[parseInt(it.dataset.sectionIndex, 10)]; if (sd) { const sig = editorItemSigs(sd)[parseInt(it.dataset.itemIndex, 10)]; if (sig) { toggleSig(cvPrefs.collapsed.items, sig); savePrefs(); } } } return; }
+    // ponytail: 固定块 (页面设置/AI翻译/个人信息) 折叠 — 与模块折叠同模式, 但 key 是固定字符串存 collapsed.fixed (无内容签名概念).
+    const fb = ev.target.closest('[data-action="toggle-fixed-collapse"]'); if (fb) { const blk = fb.closest('[data-fixed-key]'); if (blk) { blk.classList.toggle('is-collapsed'); const fixed = (cvPrefs.collapsed.fixed = cvPrefs.collapsed.fixed || []); toggleSig(fixed, blk.dataset.fixedKey); savePrefs(); } return; }
     const ab = ev.target.closest('[data-action]'); if (ab) { const a = ab.dataset.action;
       // ponytail: import-json / import-md 都触发同一个隐藏的 file input, 走 importData 根据扩展名分支解析.
       if (a === 'import-json' || a === 'import-md') { document.getElementById('fileImportInput').click(); return; }

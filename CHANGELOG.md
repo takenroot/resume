@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 编辑器固定块 (页面设置 / AI 翻译 / 个人信息) 支持折叠: 与模块同款的平滑收放动画 + 折叠记忆 (cv_prefs.collapsed.fixed), 长表单不再一屏装不下
+
 ### Changed
 
 - **重排不再整面板重建**: 模块/条目移动 (↑↓按钮或拖拽) 从 buildEditorForm 全量 innerHTML 重建改为「物理挪节点 + 区间局部重渲染 + FLIP 位移动画」— 区间外 DOM 原样保留 (不闪不丢焦点), 受影响模块带 200ms 滑动手感 (DOM 瞬移 + transform 补偿, 与 Vue TransitionGroup/dnd-kit 同原理); 折叠态按签名回放且抑制补播动画

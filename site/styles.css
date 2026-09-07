@@ -1555,8 +1555,19 @@ button.identity-pill:hover {
   transition: transform 140ms ease;
 }
 .editor-section.editor-module.is-collapsed .module-action-btn.collapse-btn::after,
-.editor-item.is-collapsed .item-action-btn.collapse-btn::after {
+.editor-item.is-collapsed .item-action-btn.collapse-btn::after,
+.collapsible-block.is-collapsed > h3 .collapse-btn::after {
   transform: rotate(-90deg);
+}
+/* ponytail: 固定块 (页面设置/AI翻译/个人信息) 折叠头 — 标题左对齐, 折叠按钮推最右; 复用模块的 grid 收放动画. */
+.collapsible-block > h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.collapsible-block > h3 .collapse-btn {
+  margin-left: auto;
+  flex: 0 0 auto;
 }
 /* ponytail: 折叠平滑收放 — grid-template-rows 1fr→0fr 动画 (需要 inner 包裹层 min-height:0+overflow:hidden);
    visibility 延迟 180ms 切换: 收起时动画播完才从 Tab 序/读屏移除, 展开时立即可见. */
@@ -1574,7 +1585,8 @@ button.identity-pill:hover {
   overflow: hidden;
 }
 .editor-section.editor-module.is-collapsed .editor-module-body,
-.editor-item.is-collapsed .editor-item-content {
+.editor-item.is-collapsed .editor-item-content,
+.collapsible-block.is-collapsed .editor-module-body {
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
