@@ -1940,6 +1940,14 @@ button.identity-pill:hover {
 
 /* ========== 打印样式 ========== */
 
+/* ponytail: 局部重渲染瞬间抑制一切过渡 — 重生成节点从「已折叠/已定位」终态直接开始,
+   不补播折叠/展开动画 (FLIP 的 transform 动画在摘掉 no-anim 后单独加内联 transition). */
+#editorContent.no-anim,
+#editorContent.no-anim * {
+  transition: none !important;
+  animation: none !important;
+}
+
 /* ponytail: 动效护栏 — 用户系统开「减少动态效果」时全部归零; 打印同理 (动画中截帧会撕裂分页). */
 @media (prefers-reduced-motion: reduce) {
   *,

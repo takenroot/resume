@@ -466,11 +466,11 @@ function closeEditor() { const ep = document.getElementById('editorPanel'), mb =
 function toggleEditor() { const ep = document.getElementById('editorPanel'); if (!ep) return; if (ep.classList.contains('is-open')) closeEditor(); else openEditor(); }
 function closeAllDropdowns() { document.querySelectorAll('.dropdown.open').forEach(function (d) { d.classList.remove('open'); }); const m = document.getElementById('addSectionMenu'); if (m) m.hidden = true; }
 
-function moveSection(idx, dir) { collectFormData(); const ni = idx + dir; if (ni < 0 || ni >= cvData.sections.length) return; const t = cvData.sections[idx]; cvData.sections[idx] = cvData.sections[ni]; cvData.sections[ni] = t; saveCvData(); buildEditorForm(); renderCv(); syncResumeLayout(); }
+function moveSection(idx, dir) { collectFormData(); const ni = idx + dir; if (ni < 0 || ni >= cvData.sections.length) return; const t = cvData.sections[idx]; cvData.sections[idx] = cvData.sections[ni]; cvData.sections[ni] = t; saveCvData(); applySectionReorderDom(idx, ni); renderCv(); syncResumeLayout(); }
 function removeSection(idx) { collectFormData(); if (!confirm(t('confirm.removeSection'))) return; cvData.sections.splice(idx, 1); saveCvData(); buildEditorForm(); }
 function addItem(idx) { collectFormData(); const s = cvData.sections[idx]; if (!s) return; if (!s.items) s.items = []; s.items.push(getDefaultItem(s.type)); saveCvData(); buildEditorForm(); }
 function removeItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if (!s || !s.items) return; if (!confirm(t('confirm.removeItem'))) return; s.items.splice(ii, 1); saveCvData(); buildEditorForm(); }
-function moveItem(si, ii, dir) { collectFormData(); const items = (cvData.sections[si] || {}).items; if (!items) return; const ni = ii + dir; if (ni < 0 || ni >= items.length) return; const t = items[ii]; items[ii] = items[ni]; items[ni] = t; saveCvData(); buildEditorForm(); renderCv(); syncResumeLayout(); }
+function moveItem(si, ii, dir) { collectFormData(); const items = (cvData.sections[si] || {}).items; if (!items) return; const ni = ii + dir; if (ni < 0 || ni >= items.length) return; const t = items[ii]; items[ii] = items[ni]; items[ni] = t; saveCvData(); applyItemReorderDom(si, ii, ni); renderCv(); syncResumeLayout(); }
 function copyItem(si, ii) { collectFormData(); const s = cvData.sections[si]; if (!s || !s.items) return; const clone = JSON.parse(JSON.stringify(s.items[ii])); s.items.splice(ii + 1, 0, clone); saveCvData(); buildEditorForm(); }
 
 // ponytail: 新建模块不回填默认中文 title (design-i18n-audit §4.2) — title 空即缺省, 渲染/编辑器按内容语言出 module.*.
@@ -482,6 +482,80 @@ function getDefaultItem(type) { const cfg = SECTION_CONFIG[type]; return cfg && 
    条目只允许同模块内拖 (跨模块 type schema 不同, 明确不做). */
 let dndSrc = null; // {kind:'section'|'item', si, ii}
 function dndCard(el, kind) { return el && el.closest ? el.closest(kind === 'section' ? '.editor-section.editor-module' : '.editor-item') : null; }
+/* ponytail: 重排 DOM 更新策略 — 不再 buildEditorForm 全量重建 (整面板闪烁/丢焦点/打断折叠动画),
+   改「物理挪节点 + 区间局部重渲染 + FLIP 位移动画」. 事件全部走 editorPanel/document 委托,
+   局部替换节点无需重新绑定; 折叠态由 restoreCollapseState 按签名回放 (no-anim 抑制过渡防闪).
+   FLIP (First-Last-Invert-Play): DOM 瞬移后 transform 补偿回旧位置再放掉 — 只动 transform 不触发
+   layout, 与 Vue <TransitionGroup>/dnd-kit 同原理. */
+function editorModuleEls() { return Array.prototype.slice.call(document.querySelectorAll('#editorContent .editor-section.editor-module')); }
+function flipPlay(els, firstTops) {
+  els.forEach(function (el, i) {
+    if (!el || firstTops[i] === undefined) return;
+    const dy = firstTops[i] - el.getBoundingClientRect().top;
+    if (Math.abs(dy) < 1) return;
+    el.style.transition = 'none';
+    el.style.transform = 'translateY(' + dy + 'px)';
+  });
+  void document.body.offsetHeight; // 强制 reflow 让 inverted 状态先生效
+  els.forEach(function (el) {
+    if (!el || !el.style.transform) return;
+    el.style.transition = 'transform 200ms var(--ui-ease, ease)';
+    el.style.transform = '';
+    el.addEventListener('transitionend', function h() { el.style.transition = ''; el.removeEventListener('transitionend', h); });
+  });
+}
+// perm[newIdx] = oldIdx (move 语义: 摘除 from 插到 to)
+function reorderPerm(from, to, len) { const p = []; for (let i = 0; i < len; i++) p.push(i); const m = p.splice(from, 1)[0]; p.splice(to, 0, m); return p; }
+
+// 数据已在 cvData 里重排完毕再调用: 把 DOM 挪到一致 + 重渲染受影响区间.
+function applySectionReorderDom(from, to) {
+  const mods = editorModuleEls();
+  if (mods.length !== (cvData.sections || []).length) { buildEditorForm(); return; } // 防御: 结构不符回退全量
+  const first = mods.map(function (el) { return el.getBoundingClientRect().top; });
+  const node = mods[from];
+  if (to > from) mods[to].after(node); else mods[to].before(node);
+  const lo = Math.min(from, to), hi = Math.max(from, to);
+  const ec = document.getElementById('editorContent');
+  ec.classList.add('no-anim');
+  const fresh = editorModuleEls(); // 新顺序: fresh[i] 对应 cvData.sections[i]
+  for (let i = lo; i <= hi; i++) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = buildEditorSectionForm(cvData.sections[i], i);
+    fresh[i].replaceWith(tmp.firstElementChild);
+  }
+  restoreCollapseState();
+  void ec.offsetHeight;
+  ec.classList.remove('no-anim');
+  const perm = reorderPerm(from, to, mods.length);
+  flipPlay(editorModuleEls(), perm.map(function (o) { return first[o]; }));
+}
+
+function applyItemReorderDom(si, from, to) {
+  const sec = cvData.sections[si];
+  const cfg = sec && SECTION_CONFIG[sec.type];
+  const mod = editorModuleEls()[si];
+  if (!cfg || !cfg.fields || !mod) { buildEditorForm(); return; }
+  const items = Array.prototype.slice.call(mod.querySelectorAll('.editor-item'));
+  if (items.length !== (sec.items || []).length) { buildEditorForm(); return; }
+  const first = items.map(function (el) { return el.getBoundingClientRect().top; });
+  const node = items[from];
+  if (to > from) items[to].after(node); else items[to].before(node);
+  const lo = Math.min(from, to), hi = Math.max(from, to);
+  const ec = document.getElementById('editorContent');
+  ec.classList.add('no-anim');
+  const fresh = Array.prototype.slice.call(mod.querySelectorAll('.editor-item'));
+  for (let i = lo; i <= hi; i++) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = buildItemCard(si, i, cfg.fields, sec.items[i]);
+    fresh[i].replaceWith(tmp.firstElementChild);
+  }
+  restoreCollapseState();
+  void ec.offsetHeight;
+  ec.classList.remove('no-anim');
+  const perm = reorderPerm(from, to, items.length);
+  flipPlay(Array.prototype.slice.call(mod.querySelectorAll('.editor-item')), perm.map(function (o) { return first[o]; }));
+}
+
 function dndCleanup() { dndSrc = null; document.querySelectorAll('.drag-over-top, .drag-over-bottom, .dragging').forEach(function (el) { el.classList.remove('drag-over-top', 'drag-over-bottom', 'dragging'); }); }
 function onDragStart(ev) {
   const h = ev.target && ev.target.closest ? ev.target.closest('.drag-handle') : null; if (!h || !ev.dataTransfer) return;
@@ -524,9 +598,13 @@ function onDrop(ev) {
   const tgt = dndResolveTarget(card, after);
   if (tgt.to === tgt.from) { dndCleanup(); return; } // 原位 drop 静默短路, 不重建不闪烁
   collectFormData();
+  const si2 = dndSrc.si;
   if (dndSrc.kind === 'section') reorderArray(cvData.sections, tgt.from, tgt.to);
-  else reorderArray(cvData.sections[dndSrc.si].items, tgt.from, tgt.to);
-  dndCleanup(); saveCvData(); buildEditorForm(); renderCv(); syncResumeLayout(); // ponytail: 拖拽重排实时刷预览 (此前只存数据, 要等下一次输入事件才渲染).
+  else reorderArray(cvData.sections[si2].items, tgt.from, tgt.to);
+  const kind = dndSrc.kind;
+  dndCleanup(); saveCvData();
+  if (kind === 'section') applySectionReorderDom(tgt.from, tgt.to); else applyItemReorderDom(si2, tgt.from, tgt.to);
+  renderCv(); syncResumeLayout(); // ponytail: 拖拽重排实时刷预览 (此前只存数据, 要等下一次输入事件才渲染).
 }
 function bindEditorEvents() {
   document.getElementById('closeEditor') && document.getElementById('closeEditor').addEventListener('click', closeEditor);

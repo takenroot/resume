@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **重排不再整面板重建**: 模块/条目移动 (↑↓按钮或拖拽) 从 buildEditorForm 全量 innerHTML 重建改为「物理挪节点 + 区间局部重渲染 + FLIP 位移动画」— 区间外 DOM 原样保留 (不闪不丢焦点), 受影响模块带 200ms 滑动手感 (DOM 瞬移 + transform 补偿, 与 Vue TransitionGroup/dnd-kit 同原理); 折叠态按签名回放且抑制补播动画
+- 模块类型标签去按钮化: 无边框纯文本标识 (边框让不可点击元素形似按钮, 拖动时一排假按钮抢戏)
+
+
 ### Added
 
 - **en 槽手改不再被翻译冲掉**: en 视图保存时自动 diff 出「用户改过的字段」存为 hash 级覆盖 (overrides, 与 translations 内容寻址同语义), 下次翻译覆盖优先; 术语表面板新增「已覆盖字段」只读列表可逐条移除; 编辑器常驻提示条文案同步更新
