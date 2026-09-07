@@ -5,3 +5,4 @@ Thumbs.db
 chat-images/
 .playwright-mcp
 site/assets/
+docs/resume-data*.json

@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **重排不再整面板重建**: 模块/条目移动 (↑↓按钮或拖拽) 从 buildEditorForm 全量 innerHTML 重建改为「物理挪节点 + 区间局部重渲染 + FLIP 位移动画」— 区间外 DOM 原样保留 (不闪不丢焦点), 受影响模块带 200ms 滑动手感 (DOM 瞬移 + transform 补偿, 与 Vue TransitionGroup/dnd-kit 同原理); 折叠态按签名回放且抑制补播动画
+- 模块类型标签去按钮化: 无边框纯文本标识 (边框让不可点击元素形似按钮, 拖动时一排假按钮抢戏)
+
+
+### Added
+
+- **en 槽手改不再被翻译冲掉**: en 视图保存时自动 diff 出「用户改过的字段」存为 hash 级覆盖 (overrides, 与 translations 内容寻址同语义), 下次翻译覆盖优先; 术语表面板新增「已覆盖字段」只读列表可逐条移除; 编辑器常驻提示条文案同步更新
+- AI 翻译 API Key 行: 👁 密码可见性切换 + 「清除」按钮
+- 备份列表/恢复确认: 模块·条目规模摘要对比 (「当前: X 模块 Y 条目 → 备份: N 模块 M 条目」)
+- Markdown 快捷插入工具条 (B 加粗 / • 列表 / 🔗 链接), 所有长文本 textarea 光标处插入, 复用 liveSync 链路
+- 头像裁剪比例超限被丢弃时 toast 明示 (此前静默清零), 即落盘防重复提示
+
+### Fixed
+
+- review#14: 迁移半成品态 (索引在 zh 槽缺且老 cv_data 在) 自动补灌进槽位并删老键, 失败 logError 留痕
+- nit#19: contentLang 渲染期每次 JSON.parse → 模块级缓存 + cv_active 全部写点失效钩子
+
+
+### Fixed
+
+- 拖拽排序指示线误导: 源卡自身与「原位落点」(拖回当前位置) 不再亮线也不允许 drop — 此前原位亮线但不生效, 感知像坏了; dragover/drop 落点换算收敛到单一函数 dndResolveTarget 防规则漂移; 原位 drop 短路不重建表单.
+- 拖拽/↑↓ 移动后预览不实时刷新: 三处重排 (onDrop/moveSection/moveItem) 补 renderCv+syncResumeLayout (此前只存数据, 要等下一次输入事件才渲染).
+- 编辑器表单重建丢滚动位置: buildEditorForm 重建前记 scrollTop 重建后恢复 (拖拽/移动/增删不再跳回顶部).
+
+### Changed
+
+- **外壳 UI 精化 (Notion/Linear 风, 只动编辑器/工具栏/弹窗不动纸面)**: 新增外壳设计令牌 (hairline 边框/中性灰阶/阴影三级/统一 160ms ease-out/焦点环); 页面设置蓝块→中性灰块, 模块蓝条→hairline, 模块标签/条目头→中性灰; 按钮三态 (hover/active/focus-visible 键盘可达); primary hover 改 color-mix 调暗当前主题 accent (原硬编码 #1d4ed8 只适配蓝主题); toast 收敛为深灰底+3px 语义色条; 弹窗加 fade+scale 开合动画, 下拉菜单加滑入动画.
+- **折叠动画**: 模块/条目折叠从 display:none 硬切改 grid-template-rows 平滑收放 (inner 包裹层), visibility 延迟切换防动画中可聚焦; 折叠记忆/回放逻辑不变.
+- **动效护栏**: prefers-reduced-motion 全部动画归零; @media print 禁动画 (防动画中截帧撕裂分页).
+
+
+### Added
+
+- **多版本管理**: 按岗位各出一份简历, 版本间数据隔离; 版本栏切换器 (版本 select × 中/EN toggle) + ⚙ 管理面板 (新建/重命名/复制/删除); 老 cv_data 单槽首启无感迁移为「默认简历」(幂等三态+失败回退).
+- **中英双语 (BYOK LLM 翻译)**: 版本级英文派生版 — OpenAI 兼容/Claude 双 adapter 浏览器直连 (key 只存本机, 配置在编辑器「页面设置 → AI 翻译」); 分块翻译 (2500字/20条双上限) + 术语表 (改动自动失效相关译文) + 源 hash 增量重译 + 隐私确认 + 断点续传 + 取消按钮 + 成本估算 + 测试连接; 英文版渲染自动适配 (Jan 2022 – Present 日期/枚举英译/模块默认英文标题, 自定义标题不翻); 首次切英文推荐一键隐藏照片/籍贯/出生日期.
+- **界面双语**: 编辑器界面中/英切换 (默认中文), 语言包 307 键 zh/en 对称 (i18n.js, t=界面/ct=内容 双通道).
+- 备份单槽→滚动 5 份 (恢复列表可选); SCHEMA_VERSION 启动时与 fields.json 自动对齐 (不一致响亮 toast); Markdown 模糊日期容错 (仅年份/中文年月/present 等) + 导入 warning 聚合; THEMES 默认键显式化 DEFAULT_THEME.
+- 自检新增 7 套件: versions-store (68 断言) / backup-rolling / date-fuzzy / i18n-render / llm-chunk / llm-flow / markdown-en (en 导出+回导 round-trip), 总 18 套件.
+
+### Fixed
+
+- 审查 round1 (docs/review-bilingual-round1.md) 修复: 版本管理补 UI 入口; en 槽只读派生物契约 (常驻提示条+导入/恢复风险明示); 分页页眉/「(续)」/Markdown 导出英文漏接线 (en md 可回导); 删默认中文 title 回填 (幂等 strip); 术语表竞态/隐私弹窗监听器泄漏/ensureEnVariant quota 半状态/翻译取消链路/enTrim 标记时机/__cv_avatar_default 老槽迁移.
+- 冒烟修复: styles.css 版本栏样式块级联顺序 (打印/移动端藏不住); 打印隐藏组补弹窗 (.style-modal/#avatarCropModal); 分页 banner aria-label 本地化.
+- Playwright 冒烟 7 场景 59 断言全过 (迁移/版本管理/界面 i18n/mock 翻译全链路/拖拽折叠回归/打印 CSS).
+
+
 ### Added
 
 - **拖拽排序**: 模块/条目头部加 ⠿ 拖拽手柄 (HTML5 DnD, 零依赖), 拖动时落点指示线 (上/下沿 accent 色), drop 走 `reorderArray` 移动语义 (`dndInsertIndex` 换算指示线位置→目标下标); 条目限同模块内拖; ↑↓ 按钮保留作触屏/键盘兜底; 事件 document 级委托, innerHTML 重建不掉绑定.
