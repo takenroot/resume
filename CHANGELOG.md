@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 折叠「个人信息」后模块无法展开: 根因是 buildProfileFields 的 editor-field-avatar 长期漏关 div (平衡靠外层拼接收尾碰巧吸收), 固定块折叠化后模块被吞进 profile 区块 — descendant 选择器与 visibility 继承殃及全部模块; 已补上关闭标签并清理 DOM 嵌套
+
 ### Added
 
 - 编辑器固定块 (页面设置 / AI 翻译 / 个人信息) 支持折叠: 与模块同款的平滑收放动画 + 折叠记忆 (cv_prefs.collapsed.fixed), 长表单不再一屏装不下
