@@ -209,3 +209,10 @@ CV 项目与 [cv-autofill](https://github.com/takenroot/cv-autofill) 项目协�
 - `data.json` 作为初始数据源；编辑后数据优先从 `localStorage` 读取
 - 无 JavaScript 时仍可阅读基础简历内容（降级显示）
 - 兼容 Chromium 系浏览器，基础适配移动端
+
+## 许可证
+
+本项目采用 [MITNC-1.1](LICENSE)（MIT + No Capture；属于 source-available，不是 OSI 定义的开源许可证）：
+
+- 除许可证第 2 条界定的 Excluded Party（特定 AI 实验室集团及其关联实体）外，个人、公司与研究者对本项目的使用、复制、修改、分发、商用、fork 和转售权限与 MIT 一致；
+- 对 Excluded Party 保留全部权利，包括文本与数据挖掘（TDM）权利（含欧盟指令 2019/790 Art. 4(3)）。
